@@ -16,6 +16,7 @@ defmodule StreamDoctor.Metric do
           | {:segment_available, sequence_number :: non_neg_integer(), at_ms :: integer()}
           | {:video_chunk_received, sequence_number :: non_neg_integer(),
              pts :: Membrane.Time.t()}
+          | {:audio_samples_received, s16le_mono :: binary(), pts :: Membrane.Time.t()}
 
   @doc "Timebase of the `at_ms` fields above, shared by everything that stamps an event."
   @spec now_ms() :: integer()

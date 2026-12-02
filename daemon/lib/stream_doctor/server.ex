@@ -16,7 +16,8 @@ defmodule StreamDoctor.Server do
     {Metric.AvDrift, []},
     {Metric.TimeToFirstFrame, []},
     {Metric.Frames, []},
-    {Metric.AvailabilityLatency, []}
+    {Metric.AvailabilityLatency, []},
+    {Metric.Silence, []}
   ]
 
   def start_link(opts \\ []) do

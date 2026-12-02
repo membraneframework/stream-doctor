@@ -49,6 +49,7 @@ const routes: Record<string, (body: any) => object> = {
         time_to_first_frame: { status: "measured", ms: 1_800 },
         frames,
         availability_latency: { status: "measured", ms: 2_400, latest_samples: [2_400, 2_380] },
+        silence: { ms: 400, runs: [[80, 480]] },
       },
       playlist: {
         variants: [
@@ -188,6 +189,7 @@ test("watch creates a viewer whose metrics and stop go through the API", async (
     time_to_first_frame: { status: "measured", ms: 1_800 },
     frames,
     availability_latency: { status: "measured", ms: 2_400, latest_samples: [2_400, 2_380] },
+    silence: { ms: 400, runs: [[80, 480]] },
   } as object);
   const done = await viewer.waitUntilDone({ intervalMs: 1 });
   assert.equal(done.hls_url, "http://cdn/index.m3u8");
@@ -196,6 +198,7 @@ test("watch creates a viewer whose metrics and stop go through the API", async (
     time_to_first_frame: { status: "measured", ms: 1_800 },
     frames,
     availability_latency: { status: "measured", ms: 2_400, latest_samples: [2_400, 2_380] },
+    silence: { ms: 400, runs: [[80, 480]] },
   });
   await assert.rejects(viewer.status(), /HTTP 404/);
 });

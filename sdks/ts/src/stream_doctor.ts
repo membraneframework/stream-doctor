@@ -130,12 +130,20 @@ export interface AvailabilityLatency {
   latest_samples: number[];
 }
 
+/** Audio below -60 dBFS for at least 200 ms. `ms` is null until the first audio is decoded. */
+export interface Silence {
+  ms: number | null;
+  /** The pts each silence starts and ends at, in milliseconds. */
+  runs: [number, number][];
+}
+
 /** Metrics collected by a viewer. */
 export interface Metrics {
   av_drift?: AvDrift;
   time_to_first_frame?: TimeToFirstFrame;
   frames?: TrackFrameFaults;
   availability_latency?: AvailabilityLatency;
+  silence?: Silence;
   error?: string;
 }
 

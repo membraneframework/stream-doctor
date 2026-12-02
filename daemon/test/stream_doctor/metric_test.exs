@@ -493,4 +493,42 @@ defmodule StreamDoctor.MetricTest do
       assert report.ms == 36
     end
   end
+
+  describe "Silence" do
+    defp silence(amplitudes) do
+      events =
+        for {amplitude, index} <- Enum.with_index(amplitudes) do
+          pcm = :binary.copy(<<amplitude::signed-little-16>>, 960)
+          {:audio_samples_received, pcm, milliseconds(index * 20)}
+        end
+
+      Metric.Silence.report(run(Metric.Silence, [], events))
+    end
+
+    test "nothing is known before the first audio" do
+      assert silence([]) == %{ms: nil, runs: []}
+    end
+
+    test "audio at -60 dBFS or above is not silence" do
+      assert silence(List.duplicate(-33, 50)) == %{ms: 0, runs: []}
+      assert silence(List.duplicate(32, 50)) == %{ms: 980, runs: [[0, 980]]}
+    end
+
+    test "a silence lasts from its start to the first sound after it, or to now" do
+      amplitudes = [3000] ++ List.duplicate(0, 20) ++ [3000] ++ List.duplicate(0, 11)
+
+      assert silence(amplitudes) == %{ms: 600, runs: [[20, 420], [440, 640]]}
+    end
+
+    test "a gap shorter than 200 ms is not silence" do
+      assert silence([3000] ++ List.duplicate(0, 9) ++ [3000]) == %{ms: 0, runs: []}
+    end
+
+    test "only the newest silences are kept, all of them are summed" do
+      amplitudes = Enum.flat_map(1..12, fn _run -> List.duplicate(0, 10) ++ [3000] end)
+
+      assert %{ms: 2400, runs: [[440, 640] | _newer] = runs} = silence(amplitudes)
+      assert length(runs) == 10
+    end
+  end
 end
