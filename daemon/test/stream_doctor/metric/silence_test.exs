@@ -13,7 +13,7 @@ defmodule StreamDoctor.Metric.SilenceTest do
     end
   end
 
-  # What a viewer decodes: the audio after AAC and the receiver's resampler. Returns the metric.
+  # What a viewer decodes: the audio after AAC and the receiver's resampler.
   defp listen(pcm, sample_rate, marker \\ []) do
     {:ok, collector} = Collector.start_link([{Metric.Silence, []}])
     format = %RawAudio{sample_format: :s16le, channels: 1, sample_rate: sample_rate}

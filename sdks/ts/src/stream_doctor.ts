@@ -130,7 +130,7 @@ export interface AvailabilityLatency {
   latest_samples: number[];
 }
 
-/** Audio below -60 dBFS for at least 200 ms. `ms` is null until the first audio is decoded. */
+/** Audio below -60 dBFS for at least 200 ms. `ms` is their total, null until the first audio is decoded. */
 export interface Silence {
   ms: number | null;
   /** The pts each silence starts and ends at, in milliseconds. */
