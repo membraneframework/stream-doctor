@@ -16,7 +16,8 @@ defmodule StreamDoctor.Metric.Content do
   """
 
   @behaviour StreamDoctor.Metric
-  @empty_fault %{total_ms: 0, max_ms: 0, events: [], since: nil, until: nil, min_ms: 0}
+  @no_black %{total_ms: 0, max_ms: 0, events: [], started_at: nil, seen_at: nil, min_ms: 0}
+  @no_silence %{@no_black | min_ms: @min_silence_ms}
 
   @impl true
   def name do
@@ -25,25 +26,27 @@ defmodule StreamDoctor.Metric.Content do
 
   @impl true
   def new(_opts) do
-    silence = %{@empty_fault | min_ms: @min_silence_ms}
-    %{status: :waiting, black: @empty_fault, silence: silence}
+    %{black: @no_black, silence: @no_silence}
   end
 
   @impl true
-  def record({_event, _payload, _pts = nil}, state) do
+  def record({:video_picture_received, _black?, _pts = nil}, state) do
+    state
+  end
+
+  @impl true
+  def record({:audio_samples_received, _pcm, _pts = nil}, state) do
     state
   end
 
   @impl true
   def record({:video_picture_received, black?, pts}, state) do
-    %{state | status: :measured, black: track(state.black, black?, pts)}
+    %{state | black: track(state.black, black?, pts)}
   end
 
   @impl true
   def record({:audio_samples_received, pcm, pts}, state) do
-    power = for <<sample::signed-little-16 <- pcm>>, reduce: 0, do: (sum -> sum + sample * sample)
-    silent? = power < @silent_rms * @silent_rms * div(byte_size(pcm), 2)
-    %{state | status: :measured, silence: track(state.silence, silent?, pts)}
+    %{state | silence: track(state.silence, silent?(pcm), pts)}
   end
 
   @impl true
@@ -53,38 +56,50 @@ defmodule StreamDoctor.Metric.Content do
 
   @impl true
   def report(state) do
+    seen? = state.black.seen_at != nil or state.silence.seen_at != nil
+
     %{
-      status: state.status,
+      status: if(seen?, do: :measured, else: :waiting),
       video: %{black: report_fault(state.black)},
       audio: %{silence: report_fault(state.silence)}
     }
   end
 
+  defp silent?(pcm) do
+    power = for <<sample::signed-little-16 <- pcm>>, reduce: 0, do: (sum -> sum + sample * sample)
+    power < @silent_rms ** 2 * div(byte_size(pcm), 2)
+  end
+
   defp track(fault, faulty?, pts) do
     at = Membrane.Time.as_milliseconds(pts, :round)
-    fault = %{fault | until: at}
+    fault = %{fault | seen_at: at}
 
-    if faulty?, do: %{fault | since: fault.since || at}, else: settle(fault)
+    if faulty?, do: %{fault | started_at: fault.started_at || at}, else: close(fault)
   end
 
   defp report_fault(fault) do
-    fault |> settle() |> Map.take([:total_ms, :max_ms, :events])
+    fault |> close() |> Map.take([:total_ms, :max_ms, :events])
   end
 
-  defp settle(%{since: from, until: to, min_ms: min_ms} = fault)
-       when is_integer(from) and to > from and to - from >= min_ms do
-    events = Enum.take(fault.events ++ [%{start_ms: from, duration_ms: to - from}], -@evidence)
+  defp close(%{started_at: nil} = fault) do
+    fault
+  end
 
-    %{
+  defp close(%{started_at: started_at} = fault) do
+    duration_ms = fault.seen_at - started_at
+    fault = %{fault | started_at: nil}
+
+    if duration_ms > 0 and duration_ms >= fault.min_ms do
+      event = %{start_ms: started_at, duration_ms: duration_ms}
+
+      %{
+        fault
+        | total_ms: fault.total_ms + duration_ms,
+          max_ms: max(fault.max_ms, duration_ms),
+          events: Enum.take(fault.events ++ [event], -@evidence)
+      }
+    else
       fault
-      | total_ms: fault.total_ms + to - from,
-        max_ms: max(fault.max_ms, to - from),
-        events: events,
-        since: nil
-    }
-  end
-
-  defp settle(fault) do
-    %{fault | since: nil}
+    end
   end
 end
