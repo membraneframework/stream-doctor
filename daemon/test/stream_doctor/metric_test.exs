@@ -501,10 +501,11 @@ defmodule StreamDoctor.MetricTest do
 
     test "nothing is reported before the first reload" do
       assert requests([]) == %{
+               status: :waiting,
                requests: 0,
                failed: 0,
                timeouts: 0,
-               statuses: %{},
+               http_statuses: %{},
                ms: nil,
                latest_samples: []
              }
@@ -518,10 +519,11 @@ defmodule StreamDoctor.MetricTest do
       ]
 
       assert requests(events) == %{
+               status: :measured,
                requests: 3,
                failed: 1,
                timeouts: 0,
-               statuses: %{200 => 2, 404 => 1},
+               http_statuses: %{200 => 2, 404 => 1},
                ms: 20,
                latest_samples: [20, 30, 10]
              }
@@ -535,10 +537,11 @@ defmodule StreamDoctor.MetricTest do
       ]
 
       assert requests(events) == %{
+               status: :measured,
                requests: 3,
                failed: 2,
                timeouts: 1,
-               statuses: %{200 => 1},
+               http_statuses: %{200 => 1},
                ms: 10,
                latest_samples: [10]
              }

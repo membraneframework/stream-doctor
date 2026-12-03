@@ -140,10 +140,11 @@ export interface AvailabilityLatency {
 
 /** How the media playlist reloads were answered, counted once the playlist lists a segment. */
 export interface PlaylistRequests {
+  status: "waiting" | "measured";
   requests: number;
   failed: number;
   timeouts: number;
-  statuses: Record<string, number>;
+  http_statuses: Record<string, number>;
   ms: number | null;
   latest_samples: number[];
 }
