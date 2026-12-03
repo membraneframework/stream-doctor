@@ -68,6 +68,8 @@ defmodule StreamDoctor.Server do
   def handle_call({:start_streamer, input, rtmp_url}, _from, state) do
     with :ok <- idle(state),
          {:ok, parsed} <- parse_input(input) do
+      if state.streamer, do: GenServer.stop(state.streamer.collector)
+
       started_at = Metric.now_ms()
       sender = {StreamDoctor.SenderPipeline, input: parsed, rtmp_url: rtmp_url, on_live: self()}
       {:ok, _supervisor, pid} = start_child(sender)
@@ -75,8 +77,12 @@ defmodule StreamDoctor.Server do
       Process.monitor(pid)
       broadcast(state.viewers, {:streamer_started, {:watching, started_at}})
 
+      {:ok, collector} = Collector.start_link([{Metric.RtmpPublish, []}])
+      Collector.record(collector, {:streamer_started, {:watching, started_at}})
+
       streamer = %{
         pid: pid,
+        collector: collector,
         input: Publisher.summary(parsed),
         rtmp_url: rtmp_url,
         status: :streaming,
@@ -176,6 +182,17 @@ defmodule StreamDoctor.Server do
 
   @impl true
   def handle_info({:streamer_live, _stale_pid}, state) do
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_info({:streamer_connected, pid, at}, %{streamer: %{pid: pid}} = state) do
+    Collector.record(state.streamer.collector, {:streamer_connected, at})
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_info({:streamer_connected, _stale_pid, _at}, state) do
     {:noreply, state}
   end
 
@@ -282,6 +299,7 @@ defmodule StreamDoctor.Server do
   defp watch_error(reason), do: inspect(reason)
 
   defp mark_down_pid(%{streamer: %{pid: pid} = streamer} = state, pid, error) do
+    if error, do: Collector.record(streamer.collector, :streamer_failed)
     %{state | streamer: mark_down(streamer, error)}
   end
 
@@ -331,7 +349,9 @@ defmodule StreamDoctor.Server do
   end
 
   defp streamer_summary(streamer) do
-    Map.take(streamer, [:input, :rtmp_url, :status, :error, :live])
+    streamer
+    |> Map.take([:input, :rtmp_url, :status, :error, :live])
+    |> Map.put(:metrics, safe_report(streamer.collector))
   end
 
   defp viewer_summary(viewer) do
