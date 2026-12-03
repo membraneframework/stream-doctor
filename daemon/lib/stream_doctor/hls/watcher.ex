@@ -56,8 +56,7 @@ defmodule StreamDoctor.HLS.Watcher do
     {status, response} = fetch(state.url)
     notify(state, {:playlist_requested, status, Metric.now_ms() - asked_at})
 
-    with {:ok, body} <- response,
-         {:segments, playlist} <- classify_body(body, state.url),
+    with {:segments, playlist} <- classify(response, state.url),
          newest when newest >= state.due <- newest(playlist) do
       notify(state, {:segment_available, newest, Metric.now_ms()})
       {:noreply, aim_at_next(state, playlist, asked_at)}
@@ -70,8 +69,9 @@ defmodule StreamDoctor.HLS.Watcher do
 
   defp poll(state) do
     at = Metric.now_ms()
+    {_status, response} = fetch(state.url)
 
-    case classify(state.url) do
+    case classify(response, state.url) do
       {:segments, playlist} ->
         notify(state, {:first_frame_arrived, at})
         {:noreply, aim_at_next(state, playlist, at)}
@@ -137,19 +137,16 @@ defmodule StreamDoctor.HLS.Watcher do
     Enum.filter(playlist.timeline, &match?(%ExM3U8.Tags.Segment{}, &1))
   end
 
-  defp classify(url) do
-    case fetch(url) do
-      {_status, {:ok, body}} -> classify_body(body, url)
-      {_status, error} -> error
-    end
-  end
-
-  defp classify_body(body, url) do
+  defp classify({:ok, body}, url) do
     cond do
       body =~ "#EXTINF" -> media(body)
       body =~ "#EXT-X-STREAM-INF" -> variant(body, url)
       true -> :no_segments
     end
+  end
+
+  defp classify(error, _url) do
+    error
   end
 
   defp media(body) do
