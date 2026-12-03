@@ -533,7 +533,7 @@ defmodule StreamDoctor.MetricTest do
       events = [
         {:playlist_requested, 200, 10},
         {:playlist_requested, :timeout, 5000},
-        {:playlist_requested, :error, 1}
+        {:playlist_requested, :unreachable, 1}
       ]
 
       assert requests(events) == %{

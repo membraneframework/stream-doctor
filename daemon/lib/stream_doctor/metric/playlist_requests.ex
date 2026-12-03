@@ -41,7 +41,7 @@ defmodule StreamDoctor.Metric.PlaylistRequests do
   end
 
   @impl true
-  def record({:playlist_requested, :error, _took_ms}, state) do
+  def record({:playlist_requested, :unreachable, _took_ms}, state) do
     %{state | requests: state.requests + 1, failed: state.failed + 1}
   end
 

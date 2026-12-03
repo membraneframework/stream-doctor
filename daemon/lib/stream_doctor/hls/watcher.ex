@@ -53,8 +53,8 @@ defmodule StreamDoctor.HLS.Watcher do
   @impl true
   def handle_info(:reload, state) do
     asked_at = Metric.now_ms()
-    {status, response} = fetch(state.url)
-    notify(state, {:playlist_requested, status, Metric.now_ms() - asked_at})
+    response = fetch(state.url)
+    notify(state, {:playlist_requested, status(response), Metric.now_ms() - asked_at})
 
     with {:segments, playlist} <- classify(response, state.url),
          newest when newest >= state.due <- newest(playlist) do
@@ -69,9 +69,8 @@ defmodule StreamDoctor.HLS.Watcher do
 
   defp poll(state) do
     at = Metric.now_ms()
-    {_status, response} = fetch(state.url)
 
-    case classify(response, state.url) do
+    case classify(fetch(state.url), state.url) do
       {:segments, playlist} ->
         notify(state, {:first_frame_arrived, at})
         {:noreply, aim_at_next(state, playlist, at)}
@@ -145,8 +144,16 @@ defmodule StreamDoctor.HLS.Watcher do
     end
   end
 
-  defp classify(error, _url) do
-    error
+  defp classify({:error, _status, reason}, _url) do
+    {:error, reason}
+  end
+
+  defp status({:ok, _body}) do
+    200
+  end
+
+  defp status({:error, status, _reason}) do
+    status
   end
 
   defp media(body) do
@@ -168,16 +175,16 @@ defmodule StreamDoctor.HLS.Watcher do
   defp fetch(url) do
     case Req.get(url, retry: false, receive_timeout: 5_000) do
       {:ok, %Req.Response{status: 200, body: body}} when is_binary(body) ->
-        {200, {:ok, body}}
+        {:ok, body}
 
       {:ok, %Req.Response{status: status}} ->
-        {status, {:error, "HTTP #{status}"}}
+        {:error, status, "HTTP #{status}"}
 
       {:error, %Req.TransportError{reason: :timeout} = error} ->
-        {:timeout, {:error, Exception.message(error)}}
+        {:error, :timeout, Exception.message(error)}
 
       {:error, error} ->
-        {:error, {:error, Exception.message(error)}}
+        {:error, :unreachable, Exception.message(error)}
     end
   end
 end
