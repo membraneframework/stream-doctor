@@ -145,7 +145,7 @@ export interface PlaylistRequests {
   failed: number;
   timeouts: number;
   http_statuses: Record<string, number>;
-  ms: number | null;
+  response_ms: { min: number | null; max: number | null; median: number | null };
   latest_samples: number[];
 }
 

@@ -506,7 +506,7 @@ defmodule StreamDoctor.MetricTest do
                failed: 0,
                timeouts: 0,
                http_statuses: %{},
-               ms: nil,
+               response_ms: %{min: nil, max: nil, median: nil},
                latest_samples: []
              }
     end
@@ -524,7 +524,7 @@ defmodule StreamDoctor.MetricTest do
                failed: 1,
                timeouts: 0,
                http_statuses: %{200 => 2, 404 => 1},
-               ms: 20,
+               response_ms: %{min: 10, max: 30, median: 20},
                latest_samples: [20, 30, 10]
              }
     end
@@ -542,7 +542,7 @@ defmodule StreamDoctor.MetricTest do
                failed: 2,
                timeouts: 1,
                http_statuses: %{200 => 1},
-               ms: 10,
+               response_ms: %{min: 10, max: 10, median: 10},
                latest_samples: [10]
              }
     end
@@ -552,7 +552,7 @@ defmodule StreamDoctor.MetricTest do
 
       assert report.requests == 60
       assert report.latest_samples == Enum.to_list(60..51//-1)
-      assert report.ms == 36
+      assert report.response_ms == %{min: 11, max: 60, median: 36}
     end
 
     test "the report encodes to JSON" do

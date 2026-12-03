@@ -12,7 +12,7 @@ defmodule StreamDoctor.Metric.PlaylistRequests do
     * `failed` - the reloads answered with anything but a 200, timeouts and connection errors included
     * `timeouts` - the reloads that got no answer in time
     * `http_statuses` - the number of answers per HTTP status
-    * `ms` - the median time of up to #{@max_samples} newest answers, whatever their status
+    * `response_ms` - the `min`, `max` and `median` time of up to #{@max_samples} newest answers, whatever their status
     * `latest_samples` - the times of the #{@evidence} newest answers
   """
 
@@ -69,7 +69,11 @@ defmodule StreamDoctor.Metric.PlaylistRequests do
     |> Map.take([:requests, :failed, :timeouts, :http_statuses])
     |> Map.merge(%{
       status: if(state.requests == 0, do: :waiting, else: :measured),
-      ms: Metric.median(state.samples),
+      response_ms: %{
+        min: Enum.min(state.samples, fn -> nil end),
+        max: Enum.max(state.samples, fn -> nil end),
+        median: Metric.median(state.samples)
+      },
       latest_samples: Enum.take(state.samples, @evidence)
     })
   end
