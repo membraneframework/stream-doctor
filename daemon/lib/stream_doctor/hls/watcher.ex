@@ -15,7 +15,11 @@ defmodule StreamDoctor.HLS.Watcher do
   @doc """
   Polls `url` until a media playlist lists a segment, descending into a master's first variant,
   then keeps reloading that playlist, sending each event to `notify`'s pid as `{:hls, tag, event}`.
-  Every reload is reported as `{:playlist_requested, status, took_ms}`.
+
+  Each reload sends two events:
+  * `{:playlist_requested, status, took_ms}` - how the request was answered and how long it took
+  * `{:playlist_read, at_ms, listing}` - what the playlist listed, where `listing` is
+    `{newest_sequence_number, target_duration_ms}`, `:ended` or `:unreadable`
 
   A playlist that never appears ends the watch with `{:shutdown, why}`.
   """
@@ -56,14 +60,15 @@ defmodule StreamDoctor.HLS.Watcher do
     response = fetch(state.url)
     notify(state, {:playlist_requested, status(response), Metric.now_ms() - asked_at})
 
-    with {:segments, playlist} <- classify(response, state.url),
-         newest when newest >= state.due <- newest(playlist) do
-      notify(state, {:segment_available, newest, Metric.now_ms()})
+    playlist = read(response, state.url)
+    notify(state, {:playlist_read, Metric.now_ms(), listing(playlist)})
+
+    if playlist != nil and newest(playlist) >= state.due do
+      notify(state, {:segment_available, newest(playlist), Metric.now_ms()})
       {:noreply, aim_at_next(state, playlist, asked_at)}
     else
-      _due_segment_not_listed ->
-        reload_at(asked_at + state.gap_ms)
-        {:noreply, %{state | missed_at: asked_at}}
+      reload_at(asked_at + state.gap_ms)
+      {:noreply, %{state | missed_at: asked_at}}
     end
   end
 
@@ -73,6 +78,7 @@ defmodule StreamDoctor.HLS.Watcher do
     case classify(fetch(state.url), state.url) do
       {:segments, playlist} ->
         notify(state, {:first_frame_arrived, at})
+        notify(state, {:playlist_read, Metric.now_ms(), listing(playlist)})
         {:noreply, aim_at_next(state, playlist, at)}
 
       {:variant, url} when url != state.url ->
@@ -134,6 +140,25 @@ defmodule StreamDoctor.HLS.Watcher do
 
   defp segments(playlist) do
     Enum.filter(playlist.timeline, &match?(%ExM3U8.Tags.Segment{}, &1))
+  end
+
+  defp read(response, url) do
+    case classify(response, url) do
+      {:segments, playlist} -> playlist
+      _unreadable -> nil
+    end
+  end
+
+  defp listing(nil) do
+    :unreadable
+  end
+
+  defp listing(%{info: %{end_list?: true}}) do
+    :ended
+  end
+
+  defp listing(playlist) do
+    {newest(playlist), playlist.info.target_duration * 1_000}
   end
 
   defp classify({:ok, body}, url) do

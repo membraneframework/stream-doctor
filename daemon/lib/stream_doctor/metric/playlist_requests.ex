@@ -69,11 +69,7 @@ defmodule StreamDoctor.Metric.PlaylistRequests do
     |> Map.take([:requests, :failed, :timeouts, :http_statuses])
     |> Map.merge(%{
       status: if(state.requests == 0, do: :waiting, else: :measured),
-      response_ms: %{
-        min: Enum.min(state.samples, fn -> nil end),
-        max: Enum.max(state.samples, fn -> nil end),
-        median: Metric.median(state.samples)
-      },
+      response_ms: Metric.min_max_median(state.samples),
       latest_samples: Enum.take(state.samples, @evidence)
     })
   end

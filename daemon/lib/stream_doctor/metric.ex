@@ -16,6 +16,10 @@ defmodule StreamDoctor.Metric do
           | {:first_frame_arrived, at_ms :: integer()}
           | {:video_frame_sent, frame_number :: non_neg_integer(), at_ms :: integer()}
           | {:segment_available, sequence_number :: non_neg_integer(), at_ms :: integer()}
+          | {:playlist_read, at_ms :: integer(),
+             {newest_sequence_number :: non_neg_integer(), target_duration_ms :: pos_integer()}
+             | :ended
+             | :unreadable}
           | {:playlist_requested, status :: pos_integer() | :timeout | :unreachable,
              took_ms :: non_neg_integer()}
           | {:video_chunk_received, sequence_number :: non_neg_integer(),
@@ -52,6 +56,20 @@ defmodule StreamDoctor.Metric do
   def median(samples) do
     sorted = Enum.sort(samples)
     Enum.at(sorted, div(length(sorted), 2))
+  end
+
+  @doc "Smallest, largest and upper median of `samples`, each nil when there are none."
+  @spec min_max_median([number()]) :: %{
+          min: number() | nil,
+          max: number() | nil,
+          median: number() | nil
+        }
+  def min_max_median(samples) do
+    %{
+      min: Enum.min(samples, fn -> nil end),
+      max: Enum.max(samples, fn -> nil end),
+      median: median(samples)
+    }
   end
 
   @doc "Key under which `report/1` results appear in summaries."

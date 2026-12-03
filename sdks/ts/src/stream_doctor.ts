@@ -149,6 +149,16 @@ export interface PlaylistRequests {
   latest_samples: number[];
 }
 
+/** How long the media playlist goes without a new segment; `stale` counts ages past 1.5 target durations. */
+export interface PlaylistAge {
+  status: "waiting" | "measured";
+  target_duration_ms: number | null;
+  current_age_ms: number | null;
+  age_ms: { min: number | null; max: number | null; median: number | null };
+  stale: number;
+  latest_samples: number[];
+}
+
 /** Metrics collected by a viewer. */
 export interface Metrics {
   av_drift?: AvDrift;
@@ -156,6 +166,7 @@ export interface Metrics {
   frames?: TrackFrameFaults;
   availability_latency?: AvailabilityLatency;
   playlist_requests?: PlaylistRequests;
+  playlist_age?: PlaylistAge;
   error?: string;
 }
 
