@@ -65,18 +65,16 @@ defmodule StreamDoctor.HLS.Watcher do
     notify(state, {:playlist_read, Metric.now_ms(), listing(playlist)})
 
     new? = playlist != nil and newest(playlist) >= state.due
-    if new?, do: notify(state, {:segment_available, newest(playlist), Metric.now_ms()})
 
-    cond do
-      ended?(playlist) ->
-        {:noreply, state}
+    if new? do
+      notify(state, {:segment_available, newest(playlist), Metric.now_ms()})
+    end
 
-      new? ->
-        {:noreply, aim_at_next(state, playlist, asked_at)}
-
-      true ->
-        reload_at(asked_at + state.gap_ms)
-        {:noreply, %{state | missed_at: asked_at}}
+    if new? or ended?(playlist) do
+      {:noreply, aim_at_next(state, playlist, asked_at)}
+    else
+      reload_at(asked_at + state.gap_ms)
+      {:noreply, %{state | missed_at: asked_at}}
     end
   end
 
@@ -87,12 +85,7 @@ defmodule StreamDoctor.HLS.Watcher do
       {:segments, playlist} ->
         notify(state, {:first_frame_arrived, at})
         notify(state, {:playlist_read, Metric.now_ms(), listing(playlist)})
-
-        if ended?(playlist) do
-          {:noreply, state}
-        else
-          {:noreply, aim_at_next(state, playlist, at)}
-        end
+        {:noreply, aim_at_next(state, playlist, at)}
 
       {:variant, url} when url != state.url ->
         {:noreply, %{state | url: url}, {:continue, :poll}}
@@ -115,6 +108,10 @@ defmodule StreamDoctor.HLS.Watcher do
       Process.send_after(self(), :poll, @poll_interval)
       {:noreply, %{state | url: state.entry}}
     end
+  end
+
+  defp aim_at_next(state, %{info: %{end_list?: true}}, _asked_at) do
+    state
   end
 
   defp aim_at_next(state, playlist, asked_at) do
