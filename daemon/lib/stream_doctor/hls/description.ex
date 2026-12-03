@@ -15,7 +15,7 @@ defmodule StreamDoctor.HLS.Description do
     name: nil,
     codecs: nil
   }
-  @no_media %{container: nil, sample: nil, playlist_type: nil}
+  @no_media %{container: nil, sample: nil, playlist_type: :unknown}
 
   @type variant :: %{
           id: non_neg_integer(),
@@ -28,7 +28,7 @@ defmodule StreamDoctor.HLS.Description do
           codecs: String.t() | nil,
           tracks: [Codecs.track()] | :unknown,
           container: :cmaf | :mpeg_ts | nil,
-          playlist_type: :live | :event | :vod | nil
+          playlist_type: :live | :event | :vod | :unknown
         }
 
   @spec variants(String.t()) :: {:ok, [variant()]} | {:error, String.t()}

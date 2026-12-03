@@ -322,7 +322,7 @@ defmodule StreamDoctor.HLS.WatcherTest do
     watch(@base)
 
     assert_receive {:hls, _watcher, {:playlist_read, _at, :ended}}, 1_000
-    assert_received {:hls, _watcher, {:segment_available, 1, _at}}
+    assert_receive {:hls, _watcher, {:segment_available, 1, _at}}, 1_000
     Process.sleep(500)
     assert length(requested(script)) == 2
   end

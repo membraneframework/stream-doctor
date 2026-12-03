@@ -224,7 +224,7 @@ defmodule StreamDoctor.HLS.DescriptionTest do
               %{playlist_type: :event},
               %{playlist_type: :vod},
               %{playlist_type: :vod},
-              %{playlist_type: nil}
+              %{playlist_type: :unknown}
             ]} = Description.variants(@base)
   end
 
