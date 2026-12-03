@@ -1,7 +1,6 @@
 defmodule StreamDoctor.Collector do
   @moduledoc """
-  One collector per viewer. Holds `StreamDoctor.Metric`s, folds events into them and answers
-  reports.
+  Holds `StreamDoctor.Metric`s, folds events into them and answers reports.
   """
 
   use GenServer

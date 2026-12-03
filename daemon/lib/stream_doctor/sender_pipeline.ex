@@ -2,10 +2,13 @@ defmodule StreamDoctor.SenderPipeline do
   @moduledoc """
   Streams an input via RTMP.
 
-  Options: `:input`, `:rtmp_url`, `:on_live` (pid that gets
-  `{:streamer_connected, pipeline_pid, at_ms}` once the ingest accepts the publish,
-  `{:streamer_live, pipeline_pid}` once the first video frame reaches the sink, and
-  `{:video_frame_sent, frame_number, at_ms}` for each).
+  Options:
+  * `:input`
+  * `:rtmp_url`
+  * `:on_live` - pid that gets:
+    * `{:streamer_connected, pipeline_pid, at_ms}` once the ingest accepts the publish
+    * `{:streamer_live, pipeline_pid}` once the first video frame reaches the sink
+    * `{:video_frame_sent, frame_number, at_ms}` for each video frame
   """
 
   use Membrane.Pipeline

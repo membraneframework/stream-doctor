@@ -2,9 +2,10 @@ defmodule StreamDoctor.Metric.RtmpPublish do
   @moduledoc """
   Reports whether the ingest accepted the RTMP publish and how long that took.
 
-  Returns a map with `status` and `connect_ms`. `connect_ms` is the time from the streamer
-  starting to the ingest accepting the publish, in milliseconds.
-  The `status` can be one of:
+  Returns a map with `status`, `connection_status` and `connect_ms`. `connect_ms` is the time from
+  the streamer starting to the ingest accepting the publish, in milliseconds.
+  The `status` is `:waiting` until `connect_ms` is known and `:measured` from then on.
+  The `connection_status` can be one of:
   * `:connecting` - the ingest has not accepted the publish yet
   * `:connected` - the ingest accepted the publish
   * `:failed` - the streamer ended with an error before the ingest accepted the publish
@@ -51,7 +52,8 @@ defmodule StreamDoctor.Metric.RtmpPublish do
   @impl true
   def report(state) do
     %{
-      status: state.status,
+      status: if(state.connected_at, do: :measured, else: :waiting),
+      connection_status: state.status,
       connect_ms: state.connected_at && state.connected_at - state.started_at
     }
   end

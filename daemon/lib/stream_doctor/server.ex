@@ -68,6 +68,8 @@ defmodule StreamDoctor.Server do
   def handle_call({:start_streamer, input, rtmp_url}, _from, state) do
     with :ok <- idle(state),
          {:ok, parsed} <- parse_input(input) do
+      if state.streamer, do: GenServer.stop(state.streamer.collector)
+
       started_at = Metric.now_ms()
       sender = {StreamDoctor.SenderPipeline, input: parsed, rtmp_url: rtmp_url, on_live: self()}
       {:ok, _supervisor, pid} = start_child(sender)

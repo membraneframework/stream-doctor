@@ -86,7 +86,8 @@ export type PublishInput =
 
 /** Whether the ingest accepted the RTMP publish, and how long after the streamer started. */
 export interface RtmpPublish {
-  status: "connecting" | "connected" | "failed" | "dropped";
+  status: "waiting" | "measured";
+  connection_status: "connecting" | "connected" | "failed" | "dropped";
   connect_ms: number | null;
 }
 
