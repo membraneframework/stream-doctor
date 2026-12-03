@@ -15,6 +15,7 @@ defmodule StreamDoctor.HLS.Watcher do
   @doc """
   Polls `url` until a media playlist lists a segment, descending into a master's first variant,
   then keeps reloading that playlist, sending each event to `notify`'s pid as `{:hls, tag, event}`.
+  Every reload is reported as `{:playlist_requested, status, took_ms}`.
 
   A playlist that never appears ends the watch with `{:shutdown, why}`.
   """
@@ -52,8 +53,10 @@ defmodule StreamDoctor.HLS.Watcher do
   @impl true
   def handle_info(:reload, state) do
     asked_at = Metric.now_ms()
+    response = fetch(state.url)
+    notify(state, {:playlist_requested, status(response), Metric.now_ms() - asked_at})
 
-    with {:segments, playlist} <- classify(state.url),
+    with {:segments, playlist} <- classify(response, state.url),
          newest when newest >= state.due <- newest(playlist) do
       notify(state, {:segment_available, newest, Metric.now_ms()})
       {:noreply, aim_at_next(state, playlist, asked_at)}
@@ -67,7 +70,7 @@ defmodule StreamDoctor.HLS.Watcher do
   defp poll(state) do
     at = Metric.now_ms()
 
-    case classify(state.url) do
+    case classify(fetch(state.url), state.url) do
       {:segments, playlist} ->
         notify(state, {:first_frame_arrived, at})
         {:noreply, aim_at_next(state, playlist, at)}
@@ -133,14 +136,24 @@ defmodule StreamDoctor.HLS.Watcher do
     Enum.filter(playlist.timeline, &match?(%ExM3U8.Tags.Segment{}, &1))
   end
 
-  defp classify(url) do
-    with {:ok, body} <- fetch(url) do
-      cond do
-        body =~ "#EXTINF" -> media(body)
-        body =~ "#EXT-X-STREAM-INF" -> variant(body, url)
-        true -> :no_segments
-      end
+  defp classify({:ok, body}, url) do
+    cond do
+      body =~ "#EXTINF" -> media(body)
+      body =~ "#EXT-X-STREAM-INF" -> variant(body, url)
+      true -> :no_segments
     end
+  end
+
+  defp classify({:error, _status, reason}, _url) do
+    {:error, reason}
+  end
+
+  defp status({:ok, _body}) do
+    200
+  end
+
+  defp status({:error, status, _reason}) do
+    status
   end
 
   defp media(body) do
@@ -165,10 +178,13 @@ defmodule StreamDoctor.HLS.Watcher do
         {:ok, body}
 
       {:ok, %Req.Response{status: status}} ->
-        {:error, "HTTP #{status}"}
+        {:error, status, "HTTP #{status}"}
+
+      {:error, %Req.TransportError{reason: :timeout} = error} ->
+        {:error, :timeout, Exception.message(error)}
 
       {:error, error} ->
-        {:error, Exception.message(error)}
+        {:error, :unreachable, Exception.message(error)}
     end
   end
 end
