@@ -15,7 +15,7 @@ defmodule StreamDoctor.HLS.Description do
     name: nil,
     codecs: nil
   }
-  @no_media %{container: nil, sample: nil}
+  @no_media %{container: nil, sample: nil, playlist_type: nil}
 
   @type variant :: %{
           id: non_neg_integer(),
@@ -27,7 +27,8 @@ defmodule StreamDoctor.HLS.Description do
           name: String.t() | nil,
           codecs: String.t() | nil,
           tracks: [Codecs.track()] | :unknown,
-          container: :cmaf | :mpeg_ts | nil
+          container: :cmaf | :mpeg_ts | nil,
+          playlist_type: :live | :event | :vod | nil
         }
 
   @spec variants(String.t()) :: {:ok, [variant()]} | {:error, String.t()}
@@ -56,7 +57,8 @@ defmodule StreamDoctor.HLS.Description do
       id: 0,
       uri: url,
       tracks: read_tracks_from_container([media]),
-      container: media.container
+      container: media.container,
+      playlist_type: media.playlist_type
     })
   end
 
@@ -86,7 +88,8 @@ defmodule StreamDoctor.HLS.Description do
       name: stream.name,
       codecs: stream.codecs,
       tracks: tracks,
-      container: media.container
+      container: media.container,
+      playlist_type: media.playlist_type
     }
   end
 
@@ -127,18 +130,31 @@ defmodule StreamDoctor.HLS.Description do
 
   defp media_of(playlist, url) do
     case ExM3U8.deserialize_media_playlist(playlist, []) do
-      {:ok, %{timeline: timeline}} ->
+      {:ok, %{timeline: timeline, info: info}} ->
         init = last(timeline, Tags.MediaInit)
         sample = init || last(timeline, Tags.Segment)
 
         %{
           container: if(init, do: :cmaf, else: :mpeg_ts),
-          sample: sample && resolve(url, sample.uri)
+          sample: sample && resolve(url, sample.uri),
+          playlist_type: playlist_type(info)
         }
 
       {:error, _reason} ->
         @no_media
     end
+  end
+
+  defp playlist_type(%{end_list?: true}) do
+    :vod
+  end
+
+  defp playlist_type(%{playlist_type: nil}) do
+    :live
+  end
+
+  defp playlist_type(%{playlist_type: declared}) do
+    declared
   end
 
   # The newest entry is the one a live playlist is least likely to have expired already.

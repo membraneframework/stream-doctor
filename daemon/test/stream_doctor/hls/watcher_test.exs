@@ -301,6 +301,32 @@ defmodule StreamDoctor.HLS.WatcherTest do
     assert at > first_at
   end
 
+  test "a playlist that has already ended is read once" do
+    script = serve([fn _path -> {:ok, media(2, 0, [0.2]) <> "#EXT-X-ENDLIST\n"} end])
+
+    watch(@base)
+
+    assert_receive {:hls, _watcher, {:first_frame_arrived, _at}}, 1_000
+    assert_receive {:hls, _watcher, {:playlist_read, _at, :ended}}, 1_000
+    Process.sleep(500)
+    assert requested(script) == ["/a/master.m3u8"]
+  end
+
+  test "a playlist that ends while watched reports its last segment and is not reloaded" do
+    script =
+      serve([
+        fn _path -> {:ok, media(2, 0, [0.2])} end,
+        fn _path -> {:ok, media(2, 0, [0.2, 0.2]) <> "#EXT-X-ENDLIST\n"} end
+      ])
+
+    watch(@base)
+
+    assert_receive {:hls, _watcher, {:playlist_read, _at, :ended}}, 1_000
+    assert_received {:hls, _watcher, {:segment_available, 1, _at}}
+    Process.sleep(500)
+    assert length(requested(script)) == 2
+  end
+
   test "the requests made before the playlist listed a segment are not reported" do
     serve([fn _path -> {:error, 404} end])
 
