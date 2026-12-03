@@ -61,7 +61,7 @@ defmodule StreamDoctor.Metric.PlaylistAge do
   @impl true
   def record({:playlist_read, at, {newest, target_ms}}, %{newest: listed} = state)
       when newest != listed do
-    state = age(%{state | target_ms: target_ms}, at)
+    state = update_age(%{state | target_ms: target_ms}, at)
 
     %{
       state
@@ -75,7 +75,7 @@ defmodule StreamDoctor.Metric.PlaylistAge do
 
   @impl true
   def record({:playlist_read, at, _nothing_new}, state) do
-    age(state, at)
+    update_age(state, at)
   end
 
   @impl true
@@ -95,7 +95,7 @@ defmodule StreamDoctor.Metric.PlaylistAge do
     }
   end
 
-  defp age(state, at) do
+  defp update_age(state, at) do
     age_ms = at - state.changed_at
     # RFC 8216 gives the server one and a half target durations to list the next segment.
     stale? = 2 * age_ms > 3 * state.target_ms
