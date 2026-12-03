@@ -571,9 +571,10 @@ defmodule StreamDoctor.MetricTest do
 
     test "nothing is reported before the playlist is read" do
       assert age([]) == %{
+               status: :waiting,
                target_duration_ms: nil,
-               age_ms: nil,
-               max_age_ms: nil,
+               current_age_ms: nil,
+               age_ms: %{min: nil, max: nil, median: nil},
                stale: 0,
                latest_samples: []
              }
@@ -583,9 +584,10 @@ defmodule StreamDoctor.MetricTest do
       events = [read(0, {5, 2000}), read(1900, {5, 2000}), read(2100, {6, 2000})]
 
       assert age(events ++ [read(3000, {6, 2000})]) == %{
+               status: :measured,
                target_duration_ms: 2000,
-               age_ms: 900,
-               max_age_ms: 2100,
+               current_age_ms: 900,
+               age_ms: %{min: 2100, max: 2100, median: 2100},
                stale: 0,
                latest_samples: [2100]
              }
@@ -599,27 +601,27 @@ defmodule StreamDoctor.MetricTest do
         read(4000, {5, 2000})
       ]
 
-      assert %{stale: 1, age_ms: 4000, max_age_ms: 4000, latest_samples: []} = age(events)
+      assert %{status: :waiting, stale: 1, current_age_ms: 4000, latest_samples: []} = age(events)
 
-      assert %{stale: 2, age_ms: 3500, max_age_ms: 4500, latest_samples: [4500]} =
+      assert %{stale: 2, current_age_ms: 3500, age_ms: %{max: 4500}, latest_samples: [4500]} =
                age(events ++ [read(4500, {6, 2000}), read(8000, {6, 2000})])
     end
 
     test "a stall nobody read the playlist during is counted when the segment shows up" do
-      assert %{stale: 1, age_ms: 0, latest_samples: [9000]} =
+      assert %{stale: 1, current_age_ms: 0, latest_samples: [9000]} =
                age([read(0, {5, 2000}), read(9000, {6, 2000})])
     end
 
     test "an unreadable playlist keeps ageing" do
       events = [read(0, {5, 2000}), read(3500, :unreadable)]
 
-      assert %{stale: 1, age_ms: 3500} = age(events)
+      assert %{stale: 1, current_age_ms: 3500} = age(events)
     end
 
     test "an ended playlist stops ageing" do
       events = [read(0, {5, 2000}), read(1000, :ended), read(60_000, :ended)]
 
-      assert %{stale: 0, age_ms: 0, max_age_ms: 0} = age(events)
+      assert %{stale: 0, current_age_ms: 0} = age(events)
     end
 
     test "only the newest samples are kept" do

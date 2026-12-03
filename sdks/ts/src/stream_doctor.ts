@@ -151,9 +151,10 @@ export interface PlaylistRequests {
 
 /** How long the media playlist goes without a new segment; `stale` counts ages past 1.5 target durations. */
 export interface PlaylistAge {
+  status: "waiting" | "measured";
   target_duration_ms: number | null;
-  age_ms: number | null;
-  max_age_ms: number | null;
+  current_age_ms: number | null;
+  age_ms: { min: number | null; max: number | null; median: number | null };
   stale: number;
   latest_samples: number[];
 }

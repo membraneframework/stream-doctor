@@ -1,19 +1,23 @@
 defmodule StreamDoctor.Metric.PlaylistAge do
+  @max_samples 50
   @evidence 10
 
   @moduledoc """
   Measures how long the media playlist goes without listing a new segment, against the target
   duration it declares. The age is counted from when watching began, and stops at `EXT-X-ENDLIST`.
 
-  Returns a report with five fields:
+  Returns a report with six fields:
+    * `status` - `:waiting` until a second segment appears, `:measured` from then on
     * `target_duration_ms` - the `EXT-X-TARGETDURATION` of the newest playlist read
-    * `age_ms` - how long ago the newest segment appeared, as of the last reload
-    * `max_age_ms` - the largest age seen
+    * `current_age_ms` - how long ago the newest segment appeared, as of the last reload
+    * `age_ms` - the `min`, `max` and `median` age at which up to #{@max_samples} newest segments appeared
     * `stale` - how many times the age went past one and a half target durations
     * `latest_samples` - the ages at which the #{@evidence} newest segments appeared
   """
 
   @behaviour StreamDoctor.Metric
+
+  alias StreamDoctor.Metric
 
   @impl true
   def name do
@@ -27,7 +31,6 @@ defmodule StreamDoctor.Metric.PlaylistAge do
       newest: nil,
       changed_at: nil,
       age_ms: nil,
-      max_age_ms: nil,
       stale: 0,
       stale?: false,
       ended?: false,
@@ -47,7 +50,7 @@ defmodule StreamDoctor.Metric.PlaylistAge do
 
   @impl true
   def record({:playlist_read, at, {newest, target_ms}}, %{changed_at: nil} = state) do
-    %{state | target_ms: target_ms, newest: newest, changed_at: at, age_ms: 0, max_age_ms: 0}
+    %{state | target_ms: target_ms, newest: newest, changed_at: at, age_ms: 0}
   end
 
   @impl true
@@ -66,7 +69,7 @@ defmodule StreamDoctor.Metric.PlaylistAge do
         changed_at: at,
         age_ms: 0,
         stale?: false,
-        samples: Enum.take([state.age_ms | state.samples], @evidence)
+        samples: Enum.take([state.age_ms | state.samples], @max_samples)
     }
   end
 
@@ -83,11 +86,12 @@ defmodule StreamDoctor.Metric.PlaylistAge do
   @impl true
   def report(state) do
     %{
+      status: if(state.samples == [], do: :waiting, else: :measured),
       target_duration_ms: state.target_ms,
-      age_ms: state.age_ms,
-      max_age_ms: state.max_age_ms,
+      current_age_ms: state.age_ms,
+      age_ms: Metric.min_max_median(state.samples),
       stale: state.stale,
-      latest_samples: state.samples
+      latest_samples: Enum.take(state.samples, @evidence)
     }
   end
 
@@ -97,12 +101,6 @@ defmodule StreamDoctor.Metric.PlaylistAge do
     stale? = 2 * age_ms > 3 * state.target_ms
     stale = if stale? and not state.stale?, do: state.stale + 1, else: state.stale
 
-    %{
-      state
-      | age_ms: age_ms,
-        max_age_ms: max(state.max_age_ms, age_ms),
-        stale: stale,
-        stale?: stale?
-    }
+    %{state | age_ms: age_ms, stale: stale, stale?: stale?}
   end
 end
