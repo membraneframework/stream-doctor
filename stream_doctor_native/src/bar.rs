@@ -26,7 +26,7 @@ pub struct Bar {
     width: u32,
     height: u32,
     square_size: u32,
-    bar_top_y: u32,
+    pub(crate) bar_top_y: u32,
     square_top_y: u32,
     square_xs: [u32; TOTAL_SQUARES as usize],
 }

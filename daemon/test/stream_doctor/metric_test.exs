@@ -664,4 +664,107 @@ defmodule StreamDoctor.MetricTest do
                %{status: :measured, connection_status: :dropped, connect_ms: 250}
     end
   end
+
+  describe "Content" do
+    defp content(events), do: Metric.Content.report(run(Metric.Content, [], events))
+
+    defp pictures(blacks) do
+      events =
+        for {black?, index} <- Enum.with_index(blacks) do
+          {:video_picture_received, black?, milliseconds(index * 40)}
+        end
+
+      content(events).video.black
+    end
+
+    defp sounds(amplitudes, buffer_ms \\ 20) do
+      events =
+        for {amplitude, index} <- Enum.with_index(amplitudes) do
+          pcm = :binary.copy(<<amplitude::signed-little-16>>, 960)
+          {:audio_samples_received, pcm, milliseconds(index * buffer_ms)}
+        end
+
+      content(events).audio.silence
+    end
+
+    test "content is measured from the first frame or audio decoded" do
+      none = %{total_ms: 0, max_ms: 0, events: []}
+      picture = {:video_picture_received, false, 0}
+      samples = {:audio_samples_received, :binary.copy(<<3000::signed-little-16>>, 960), 0}
+
+      assert content([]) == %{status: :waiting, video: %{black: none}, audio: %{silence: none}}
+      assert %{status: :measured, video: %{black: ^none}} = content([picture])
+      assert %{status: :measured, audio: %{silence: ^none}} = content([samples])
+    end
+
+    test "a black picture lasts until the first frame with a picture, or to now" do
+      blacks = [false, true, true, false, true, true]
+
+      assert pictures(blacks) == %{
+               total_ms: 120,
+               max_ms: 80,
+               events: [%{start_ms: 40, duration_ms: 80}, %{start_ms: 160, duration_ms: 40}]
+             }
+    end
+
+    test "frames and audio without a pts are skipped" do
+      picture = {:video_picture_received, true, nil}
+      samples = {:audio_samples_received, :binary.copy(<<0::signed-little-16>>, 960), nil}
+
+      assert %{status: :waiting} = content([picture, samples])
+    end
+
+    test "a black picture that has only just begun is not reported yet" do
+      assert pictures([false, true]) == %{total_ms: 0, max_ms: 0, events: []}
+    end
+
+    test "audio at -60 dBFS or above is not silence" do
+      assert sounds(List.duplicate(-33, 50)) == %{total_ms: 0, max_ms: 0, events: []}
+
+      assert sounds(List.duplicate(32, 50)) == %{
+               total_ms: 980,
+               max_ms: 980,
+               events: [%{start_ms: 0, duration_ms: 980}]
+             }
+    end
+
+    test "a silence lasts until the first sound after it, or to now" do
+      amplitudes = [3000] ++ List.duplicate(0, 20) ++ [3000] ++ List.duplicate(0, 11)
+
+      assert sounds(amplitudes) == %{
+               total_ms: 600,
+               max_ms: 400,
+               events: [%{start_ms: 20, duration_ms: 400}, %{start_ms: 440, duration_ms: 200}]
+             }
+    end
+
+    test "a gap shorter than 200 ms is not silence" do
+      assert sounds([3000] ++ List.duplicate(0, 9) ++ [3000]) ==
+               %{total_ms: 0, max_ms: 0, events: []}
+
+      assert %{total_ms: 0} = sounds([3000, 0, 3000], 199)
+      assert %{total_ms: 200} = sounds([3000, 0, 3000], 200)
+    end
+
+    test "only the newest events are kept, all of them are summed" do
+      blacks = Enum.flat_map(1..12, fn _run -> List.duplicate(true, 4) ++ [false] end)
+      amplitudes = Enum.flat_map(1..12, fn _run -> List.duplicate(0, 10) ++ [3000] end)
+
+      assert %{
+               total_ms: 1920,
+               max_ms: 160,
+               events: [%{start_ms: 400, duration_ms: 160} | _] = black
+             } = pictures(blacks)
+
+      assert %{
+               total_ms: 2400,
+               max_ms: 200,
+               events: [%{start_ms: 440, duration_ms: 200} | _] = silence
+             } =
+               sounds(amplitudes)
+
+      assert length(black) == 10
+      assert length(silence) == 10
+    end
+  end
 end

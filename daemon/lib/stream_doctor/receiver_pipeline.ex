@@ -77,6 +77,9 @@ defmodule StreamDoctor.ReceiverPipeline do
       output_stream_structure: :annexb
     })
     |> child(:video_decoder, Membrane.H264.FFmpeg.Decoder)
+    |> child(:video_black_detector, %StreamDoctor.Probe.Video.BlackDetector{
+      collector: state.collector
+    })
     |> child(:video_marker_decoder, %StreamDoctor.Probe.Video.MarkerDecoder{
       collector: state.collector
     })
@@ -89,6 +92,11 @@ defmodule StreamDoctor.ReceiverPipeline do
     |> child(:audio_decoder, Membrane.AAC.FDK.Decoder)
     |> child(:audio_converter, %Membrane.FFmpeg.SWResample.Converter{
       output_stream_format: %RawAudio{sample_format: :s16le, channels: 1, sample_rate: 48_000}
+    })
+    |> child(:audio_tap, %StreamDoctor.BufferTap{
+      on_buffer: fn %{payload: pcm, pts: pts}, _index ->
+        StreamDoctor.Collector.record(state.collector, {:audio_samples_received, pcm, pts})
+      end
     })
     |> child(:audio_marker_decoder, %StreamDoctor.Probe.Audio.MarkerDecoder{
       collector: state.collector

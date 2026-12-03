@@ -1,4 +1,5 @@
 pub mod bar;
+pub mod picture;
 pub mod tone;
 use bitvec::prelude::*;
 
