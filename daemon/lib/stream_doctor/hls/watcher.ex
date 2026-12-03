@@ -70,11 +70,16 @@ defmodule StreamDoctor.HLS.Watcher do
       notify(state, {:segment_available, newest(playlist), Metric.now_ms()})
     end
 
-    if new? or ended?(playlist) do
-      {:noreply, maybe_aim_at_next(state, playlist, asked_at)}
-    else
-      reload_at(asked_at + state.gap_ms)
-      {:noreply, %{state | missed_at: asked_at}}
+    cond do
+      ended?(playlist) ->
+        {:noreply, state}
+
+      new? ->
+        {:noreply, aim_at_next(state, playlist, asked_at)}
+
+      true ->
+        reload_at(asked_at + state.gap_ms)
+        {:noreply, %{state | missed_at: asked_at}}
     end
   end
 
@@ -85,7 +90,12 @@ defmodule StreamDoctor.HLS.Watcher do
       {:segments, playlist} ->
         notify(state, {:first_frame_arrived, at})
         notify(state, {:playlist_read, Metric.now_ms(), listing(playlist)})
-        {:noreply, maybe_aim_at_next(state, playlist, at)}
+
+        if ended?(playlist) do
+          {:noreply, state}
+        else
+          {:noreply, aim_at_next(state, playlist, at)}
+        end
 
       {:variant, url} when url != state.url ->
         {:noreply, %{state | url: url}, {:continue, :poll}}
@@ -110,11 +120,7 @@ defmodule StreamDoctor.HLS.Watcher do
     end
   end
 
-  defp maybe_aim_at_next(state, %{info: %{end_list?: true}}, _asked_at) do
-    state
-  end
-
-  defp maybe_aim_at_next(state, playlist, asked_at) do
+  defp aim_at_next(state, playlist, asked_at) do
     segment_ms = shortest_recent_segment_ms(playlist)
     gap_ms = max(div(segment_ms, 2), @min_gap_ms)
 
