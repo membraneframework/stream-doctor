@@ -15,8 +15,11 @@ defmodule StreamDoctor.HLS.Watcher do
   @doc """
   Polls `url` until a media playlist lists a segment, descending into a master's first variant,
   then keeps reloading that playlist, sending each event to `notify`'s pid as `{:hls, tag, event}`.
-  Every reload is reported as `{:playlist_requested, status, took_ms}` and, like the first load,
-  as `{:playlist_read, at_ms, listing}`.
+
+  Each reload sends two events:
+  * `{:playlist_requested, status, took_ms}` - how the request was answered and how long it took
+  * `{:playlist_read, at_ms, listing}` - what the playlist listed, where `listing` is
+    `{newest_sequence_number, target_duration_ms}`, `:ended` or `:unreadable`
 
   A playlist that never appears ends the watch with `{:shutdown, why}`.
   """
