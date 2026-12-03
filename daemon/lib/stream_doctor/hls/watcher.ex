@@ -14,7 +14,8 @@ defmodule StreamDoctor.HLS.Watcher do
 
   @doc """
   Polls `url` until a media playlist lists a segment, descending into a master's first variant,
-  then keeps reloading that playlist, sending each event to `notify`'s pid as `{:hls, tag, event}`.
+  then keeps reloading that playlist until it carries `EXT-X-ENDLIST`, sending each event to
+  `notify`'s pid as `{:hls, tag, event}`.
 
   Each reload sends two events:
   * `{:playlist_requested, status, took_ms}` - how the request was answered and how long it took
@@ -63,12 +64,22 @@ defmodule StreamDoctor.HLS.Watcher do
     playlist = read(response, state.url)
     notify(state, {:playlist_read, Metric.now_ms(), listing(playlist)})
 
-    if playlist != nil and newest(playlist) >= state.due do
+    new? = playlist != nil and newest(playlist) >= state.due
+
+    if new? do
       notify(state, {:segment_available, newest(playlist), Metric.now_ms()})
-      {:noreply, aim_at_next(state, playlist, asked_at)}
-    else
-      reload_at(asked_at + state.gap_ms)
-      {:noreply, %{state | missed_at: asked_at}}
+    end
+
+    cond do
+      ended?(playlist) ->
+        {:noreply, state}
+
+      new? ->
+        {:noreply, aim_at_next(state, playlist, asked_at)}
+
+      true ->
+        reload_at(asked_at + state.gap_ms)
+        {:noreply, %{state | missed_at: asked_at}}
     end
   end
 
@@ -79,7 +90,12 @@ defmodule StreamDoctor.HLS.Watcher do
       {:segments, playlist} ->
         notify(state, {:first_frame_arrived, at})
         notify(state, {:playlist_read, Metric.now_ms(), listing(playlist)})
-        {:noreply, aim_at_next(state, playlist, at)}
+
+        if ended?(playlist) do
+          {:noreply, state}
+        else
+          {:noreply, aim_at_next(state, playlist, at)}
+        end
 
       {:variant, url} when url != state.url ->
         {:noreply, %{state | url: url}, {:continue, :poll}}
@@ -147,6 +163,10 @@ defmodule StreamDoctor.HLS.Watcher do
       {:segments, playlist} -> playlist
       _unreadable -> nil
     end
+  end
+
+  defp ended?(playlist) do
+    playlist != nil and playlist.info.end_list?
   end
 
   defp listing(nil) do

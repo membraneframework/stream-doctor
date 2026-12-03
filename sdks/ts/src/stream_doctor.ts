@@ -204,6 +204,8 @@ export interface Variant {
   id: number;
   uri: string;
   container: "mpeg_ts" | "cmaf" | null;
+  /** "vod" once the playlist carries EXT-X-ENDLIST, whatever type it declared. */
+  playlist_type: "live" | "event" | "vod" | "unknown";
   bandwidth: number | null;
   average_bandwidth: number | null;
   resolution: Resolution | null;

@@ -195,6 +195,39 @@ defmodule StreamDoctor.HLS.DescriptionTest do
             ]} = Description.variants(@base)
   end
 
+  test "each variant playlist type comes from its own media playlist" do
+    event = String.replace(@media_ts, "#EXTINF", "#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF")
+
+    master = """
+    #EXTM3U
+    #EXT-X-STREAM-INF:BANDWIDTH=100
+    sub/index.m3u8
+    #EXT-X-STREAM-INF:BANDWIDTH=200
+    event.m3u8
+    #EXT-X-STREAM-INF:BANDWIDTH=300
+    ended_event.m3u8
+    #EXT-X-STREAM-INF:BANDWIDTH=400
+    ended.m3u8
+    #EXT-X-STREAM-INF:BANDWIDTH=500
+    missing/index.m3u8
+    """
+
+    serve(master, %{
+      "event.m3u8" => event,
+      "ended_event.m3u8" => event <> "#EXT-X-ENDLIST\n",
+      "ended.m3u8" => @media_ts <> "#EXT-X-ENDLIST\n"
+    })
+
+    assert {:ok,
+            [
+              %{playlist_type: :live},
+              %{playlist_type: :event},
+              %{playlist_type: :vod},
+              %{playlist_type: :vod},
+              %{playlist_type: :unknown}
+            ]} = Description.variants(@base)
+  end
+
   test "a malformed playlist reports an error" do
     serve("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=abc\na.m3u8\n")
 
