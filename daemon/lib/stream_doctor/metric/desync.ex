@@ -98,7 +98,7 @@ defmodule StreamDoctor.Metric.Desync do
       status: if(state.samples == [], do: :waiting, else: :measured),
       video_frame_duration_ms: to_ms(state.frame_duration),
       audio_ahead_ms: Distribution.summary(state.aheads),
-      recent_samples_ms: state.samples
+      recent_samples_ms: Enum.reverse(state.samples)
     }
   end
 

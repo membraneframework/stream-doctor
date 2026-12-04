@@ -540,7 +540,7 @@ defmodule StreamDoctor.MetricTest do
           frame(59, 37, 2460) ++
           frame(120, 38, 4500) ++ [{:segment_available, 38, 5100}]
 
-      assert %{latency_ms: %{median: 600}, recent_samples_ms: [600, 500]} = latency(events)
+      assert %{latency_ms: %{median: 600}, recent_samples_ms: [500, 600]} = latency(events)
     end
 
     test "a frame is matched to its segment by PTS, not by the order of arrival" do
@@ -579,7 +579,7 @@ defmodule StreamDoctor.MetricTest do
           [{:segment_available, 37, 3000}] ++
           frame(60, 52, 42_500) ++ [{:segment_available, 52, 43_200}]
 
-      assert %{recent_samples_ms: [700, 500]} = latency(events)
+      assert %{recent_samples_ms: [500, 700]} = latency(events)
     end
 
     test "the median covers every segment, the latest samples only the newest" do
@@ -588,7 +588,7 @@ defmodule StreamDoctor.MetricTest do
 
       report = latency(segments)
 
-      assert report.recent_samples_ms == Enum.to_list(60..51//-1)
+      assert report.recent_samples_ms == Enum.to_list(51..60)
       assert report.latency_ms == %{min: 1, median: 31, max: 60}
     end
   end
@@ -624,7 +624,7 @@ defmodule StreamDoctor.MetricTest do
                timeouts: 0,
                http_statuses: %{200 => 2, 404 => 1},
                response_ms: %{min: 10, max: 30, median: 20},
-               recent_samples_ms: [20, 30, 10]
+               recent_samples_ms: [10, 30, 20]
              }
     end
 
@@ -650,7 +650,7 @@ defmodule StreamDoctor.MetricTest do
       report = requests(Enum.map(1..60, &{:playlist_requested, 200, &1}))
 
       assert report.requests == 60
-      assert report.recent_samples_ms == Enum.to_list(60..51//-1)
+      assert report.recent_samples_ms == Enum.to_list(51..60)
       assert report.response_ms == %{min: 1, max: 60, median: 31}
     end
 
@@ -727,7 +727,7 @@ defmodule StreamDoctor.MetricTest do
     test "age_ms covers every segment, the latest samples only the newest" do
       events = Enum.map(0..20, &read(&1 * &1, {&1, 2000}))
 
-      assert age(events).recent_samples_ms == Enum.map(20..11//-1, &(2 * &1 - 1))
+      assert age(events).recent_samples_ms == Enum.map(11..20, &(2 * &1 - 1))
       assert age(events).age_ms == %{min: 1, max: 39, median: 21}
     end
   end
