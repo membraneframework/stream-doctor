@@ -92,7 +92,7 @@ To get a standalone executable like the precompiled ones, see
 ## Getting started
 
 Tests are written the same way you already write browser tests. A session
-groups a publisher and any number of viewers, the publisher streams marked
+groups a streamer and any number of viewers, the streamer sends marked
 media into your infrastructure, and each viewer collects metrics from the
 playback URL your product exposes:
 
@@ -126,7 +126,7 @@ The stream carries markers in both audio and video that identify each moment
 of the source. Because a viewer can recover the original position from what
 it receives, it can measure exactly what the pipeline did to the stream.
 
-A synthetic source needs no media of your own: the daemon generates both tracks
+A synthetic input needs no media of your own: the daemon generates both tracks
 and marks them. `{ synthetic: {} }` gives 640x360 at 30 fps, 48 kHz mono AAC,
 and a stream that never ends.
 

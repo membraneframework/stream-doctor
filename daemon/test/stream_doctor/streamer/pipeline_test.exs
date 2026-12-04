@@ -1,19 +1,19 @@
-defmodule StreamDoctor.SenderPipelineTest do
+defmodule StreamDoctor.Streamer.PipelineTest do
   use ExUnit.Case, async: true
 
   import Membrane.ChildrenSpec
   import Membrane.Testing.Assertions
 
   alias Membrane.Testing
-  alias StreamDoctor.OptionsParser.Publisher
-  alias StreamDoctor.SenderPipeline.{Ingest, Processing}
+  alias StreamDoctor.OptionsParser
+  alias StreamDoctor.Streamer.{Input, Processing}
 
   defp start(settings) do
-    {:ok, {:synthetic, config}} = Publisher.parse(%{"synthetic" => settings})
+    {:ok, {:synthetic, config}} = OptionsParser.Input.parse(%{"synthetic" => settings})
 
     spec =
       config
-      |> Ingest.Synthetic.tracks()
+      |> Input.Synthetic.tracks()
       |> Processing.tracks(config)
       |> Enum.map(fn {kind, builder} -> child(builder, {:sink, kind}, Testing.Sink) end)
 
@@ -23,10 +23,11 @@ defmodule StreamDoctor.SenderPipelineTest do
   end
 
   defp video_encoder(settings) do
-    {:ok, {:synthetic, config}} = Publisher.parse(%{"synthetic" => %{"video" => settings}})
+    {:ok, {:synthetic, config}} =
+      OptionsParser.Input.parse(%{"synthetic" => %{"video" => settings}})
 
     %{video: %Membrane.ChildrenSpec.Builder{children: children}} =
-      config |> Ingest.Synthetic.tracks() |> Processing.tracks(config)
+      config |> Input.Synthetic.tracks() |> Processing.tracks(config)
 
     Enum.find_value(children, fn {name, struct, _opts} -> name == :encoder && struct end)
   end
@@ -49,7 +50,7 @@ defmodule StreamDoctor.SenderPipelineTest do
              video_encoder(%{"preset" => "slow", "tune" => "film"})
   end
 
-  test "a synthetic source reaches the sink as encoded video and audio" do
+  test "a synthetic input reaches the sink as encoded video and audio" do
     pid = start(%{"video" => %{"width" => 320, "height" => 240}})
 
     assert_sink_stream_format(pid, {:sink, :video}, %Membrane.H264{}, 15_000)

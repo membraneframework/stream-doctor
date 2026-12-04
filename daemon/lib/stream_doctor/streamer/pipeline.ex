@@ -1,4 +1,4 @@
-defmodule StreamDoctor.SenderPipeline do
+defmodule StreamDoctor.Streamer.Pipeline do
   @moduledoc """
   Streams an input via RTMP.
 
@@ -16,8 +16,8 @@ defmodule StreamDoctor.SenderPipeline do
   require Membrane.Pad
 
   alias Membrane.Pad
-  alias StreamDoctor.SenderPipeline.Egress.RTMP
-  alias StreamDoctor.SenderPipeline.{Ingest, Processing}
+  alias StreamDoctor.Streamer.Output.RTMP
+  alias StreamDoctor.Streamer.{Input, Processing}
 
   @spec start_link(keyword()) :: Membrane.Pipeline.on_start()
   def start_link(opts) do
@@ -34,16 +34,16 @@ defmodule StreamDoctor.SenderPipeline do
 
     case Keyword.fetch!(opts, :input) do
       {:synthetic, config} ->
-        config |> Ingest.Synthetic.tracks() |> stream(config, state)
+        config |> Input.Synthetic.tracks() |> stream(config, state)
 
       {:file, path} ->
-        {[spec: Ingest.File.spec(path)], state}
+        {[spec: Input.File.spec(path)], state}
     end
   end
 
   @impl true
   def handle_child_notification({:new_tracks, tracks}, :demuxer, _ctx, state) do
-    tracks |> Ingest.File.tracks() |> stream(%{}, state)
+    tracks |> Input.File.tracks() |> stream(%{}, state)
   end
 
   @impl true
