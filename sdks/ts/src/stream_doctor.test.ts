@@ -13,17 +13,42 @@ let streamerPolls = 0;
 const viewers = new Map<string, object>();
 let requests: { method?: string; path?: string; body: unknown }[] = [];
 
-// Both gap shapes and a repeat run, so the tuple types are exercised rather than assumed.
-const frames = {
+const desync = {
+  status: "measured",
+  video_frame_duration_ms: 33,
+  audio_ahead_ms: { min: -14, median: -12, max: -10 },
+  recent_samples_ms: [-12, -10],
+};
+
+const availabilityLatency = {
+  status: "measured",
+  latency_ms: { min: 2_380, median: 2_400, max: 2_400 },
+  recent_samples_ms: [2_400, 2_380],
+};
+
+const frameSequence = {
+  status: "measured",
+  method: "markers",
   video: {
-    reordered: { count: 1, max_depth: 2, permutations: [[13, 11, 12, 14]] },
-    missing: { count: 8, gaps: [[3, 9], [20]] },
-    duplicated: { count: 2, repeats: [[5, 2]] },
+    reordered: {
+      total_frame_count: 1,
+      max_depth: 2,
+      events: [{ frames: [13, 11, 12, 14], depth: 2 }],
+    },
+    missing: {
+      total_frame_count: 8,
+      max_in_a_row: 7,
+      events: [
+        { frame: 3, count: 7 },
+        { frame: 20, count: 1 },
+      ],
+    },
+    duplicated: { total_frame_count: 2, max_repeated: 2, events: [{ frame: 5, count: 2 }] },
   },
   audio: {
-    reordered: { count: 0, max_depth: null, permutations: [] },
-    missing: { count: 1, gaps: [[12]] },
-    duplicated: { count: 0, repeats: [] },
+    reordered: { total_frame_count: 0, max_depth: 0, events: [] },
+    missing: { total_frame_count: 1, max_in_a_row: 1, events: [{ frame: 12, count: 1 }] },
+    duplicated: { total_frame_count: 0, max_repeated: 0, events: [] },
   },
 };
 
@@ -45,10 +70,10 @@ const routes: Record<string, (body: any) => object> = {
       hls_url,
       status: "ended",
       metrics: {
-        av_drift: { drift_ms: 12 },
-        time_to_first_frame: { status: "measured", ms: 1_800 },
-        frames,
-        availability_latency: { status: "measured", ms: 2_400, latest_samples: [2_400, 2_380] },
+        desync,
+        time_to_first_frame: { status: "measured", value_ms: 1_800 },
+        frame_sequence: frameSequence,
+        availability_latency: availabilityLatency,
       },
       playlist: {
         variants: [
@@ -184,18 +209,18 @@ test("watch creates a viewer whose metrics and stop go through the API", async (
   const viewer = await s.watch("http://cdn/index.m3u8");
   assert.equal(viewer.id, "v1");
   assert.deepEqual(await viewer.metrics(), {
-    av_drift: { drift_ms: 12 },
-    time_to_first_frame: { status: "measured", ms: 1_800 },
-    frames,
-    availability_latency: { status: "measured", ms: 2_400, latest_samples: [2_400, 2_380] },
+    desync,
+    time_to_first_frame: { status: "measured", value_ms: 1_800 },
+    frame_sequence: frameSequence,
+    availability_latency: availabilityLatency,
   } as object);
   const done = await viewer.waitUntilDone({ intervalMs: 1 });
   assert.equal(done.hls_url, "http://cdn/index.m3u8");
   assert.deepEqual(await viewer.stop(), {
-    av_drift: { drift_ms: 12 },
-    time_to_first_frame: { status: "measured", ms: 1_800 },
-    frames,
-    availability_latency: { status: "measured", ms: 2_400, latest_samples: [2_400, 2_380] },
+    desync,
+    time_to_first_frame: { status: "measured", value_ms: 1_800 },
+    frame_sequence: frameSequence,
+    availability_latency: availabilityLatency,
   });
   await assert.rejects(viewer.status(), /HTTP 404/);
 });
