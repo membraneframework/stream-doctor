@@ -12,7 +12,7 @@ defmodule StreamDoctor.Metric.PlaylistRequests do
     * `timeouts` - the reloads that got no answer in time
     * `http_statuses` - the number of answers per HTTP status
     * `response_ms` - the `min`, `max` and `median` time of all answers, whatever their status
-    * `latest_samples` - the times of the #{@evidence} newest answers
+    * `recent_samples_ms` - the times of the #{@evidence} newest answers
   """
 
   @behaviour StreamDoctor.Metric
@@ -77,7 +77,7 @@ defmodule StreamDoctor.Metric.PlaylistRequests do
     |> Map.merge(%{
       status: if(state.requests == 0, do: :waiting, else: :measured),
       response_ms: Distribution.summary(state.response_ms),
-      latest_samples: state.samples
+      recent_samples_ms: state.samples
     })
   end
 end

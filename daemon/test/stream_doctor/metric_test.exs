@@ -445,47 +445,50 @@ defmodule StreamDoctor.MetricTest do
     defp arrived(at), do: {:first_frame_arrived, at}
 
     test "measures from the streamer starting to the first frame" do
-      assert %{status: :measured, ms: 1_900} = ttff([watching(1_500), arrived(3_400)])
+      assert %{status: :measured, value_ms: 1_900} = ttff([watching(1_500), arrived(3_400)])
     end
 
     test "a viewer that started after the streamer does not measure" do
-      assert %{status: :missed_first_frame, ms: nil} = ttff([missed(), arrived(3_400)])
+      assert %{status: :missed_first_frame, value_ms: nil} = ttff([missed(), arrived(3_400)])
     end
 
     test "a frame older than the streamer is rejected when the start is known first" do
-      assert %{status: :missed_first_frame, ms: nil} = ttff([watching(5_000), arrived(2_000)])
+      assert %{status: :missed_first_frame, value_ms: nil} =
+               ttff([watching(5_000), arrived(2_000)])
     end
 
     test "a frame older than the streamer is rejected when the frame arrives first" do
-      assert %{status: :missed_first_frame, ms: nil} = ttff([arrived(2_000), watching(5_000)])
+      assert %{status: :missed_first_frame, value_ms: nil} =
+               ttff([arrived(2_000), watching(5_000)])
     end
 
     test "a frame without a streamer has nothing to measure from" do
-      assert %{status: :no_streamer, ms: nil} = ttff([arrived(1_200)])
+      assert %{status: :no_streamer, value_ms: nil} = ttff([arrived(1_200)])
     end
 
     test "a viewer that joined a running stream says so before any frame arrives" do
-      assert %{status: :missed_first_frame, ms: nil} = ttff([missed()])
+      assert %{status: :missed_first_frame, value_ms: nil} = ttff([missed()])
     end
 
     test "reports waiting_for_the_first_frame until a frame arrives" do
-      assert %{status: :waiting_for_the_first_frame, ms: nil} = ttff([])
-      assert %{status: :waiting_for_the_first_frame, ms: nil} = ttff([watching(1_500)])
+      assert %{status: :waiting_for_the_first_frame, value_ms: nil} = ttff([])
+      assert %{status: :waiting_for_the_first_frame, value_ms: nil} = ttff([watching(1_500)])
     end
 
     test "a republished streamer is measured from its own start" do
-      assert %{status: :measured, ms: 2_000} =
+      assert %{status: :measured, value_ms: 2_000} =
                ttff([watching(0), watching(30_000), arrived(32_000)])
     end
 
     test "a viewer watching when the second streamer started measures that one" do
-      assert %{status: :measured, ms: 2_000} = ttff([missed(), watching(30_000), arrived(32_000)])
+      assert %{status: :measured, value_ms: 2_000} =
+               ttff([missed(), watching(30_000), arrived(32_000)])
     end
 
     test "a streamer restart does not move a finished measurement" do
       events = [watching(1_500), arrived(3_400), watching(9_000)]
 
-      assert %{status: :measured, ms: 1_900} = ttff(events)
+      assert %{status: :measured, value_ms: 1_900} = ttff(events)
     end
 
     test "a second frame cannot arrive" do
@@ -518,7 +521,12 @@ defmodule StreamDoctor.MetricTest do
 
     test "a segment is measured from when its frame was sent to when it was listed" do
       listed = {:segment_available, 37, 3000}
-      measured = %{status: :measured, ms: 500, latest_samples: [500]}
+
+      measured = %{
+        status: :measured,
+        latency_ms: %{min: 500, median: 500, max: 500},
+        recent_samples_ms: [500]
+      }
 
       assert latency(frame(60, 37, 2500) ++ [listed]) == measured
       assert latency([listed | frame(60, 37, 2500)]) == measured
@@ -532,7 +540,7 @@ defmodule StreamDoctor.MetricTest do
           frame(59, 37, 2460) ++
           frame(120, 38, 4500) ++ [{:segment_available, 38, 5100}]
 
-      assert %{ms: 600, latest_samples: [600, 500]} = latency(events)
+      assert %{latency_ms: %{median: 600}, recent_samples_ms: [600, 500]} = latency(events)
     end
 
     test "a frame is matched to its segment by PTS, not by the order of arrival" do
@@ -546,13 +554,17 @@ defmodule StreamDoctor.MetricTest do
         {:segment_available, 37, 3000}
       ]
 
-      assert %{latest_samples: [500]} = latency(events)
+      assert %{recent_samples_ms: [500]} = latency(events)
     end
 
     test "a segment that was only listed or only decoded yields no sample" do
       events = [{:segment_available, 36, 3000} | frame(60, 37, 2500)]
 
-      assert latency(events) == %{status: :waiting, ms: nil, latest_samples: []}
+      assert latency(events) == %{
+               status: :waiting,
+               latency_ms: %{min: nil, median: nil, max: nil},
+               recent_samples_ms: []
+             }
     end
 
     test "a frame sent before the viewer attached yields no sample" do
@@ -567,7 +579,7 @@ defmodule StreamDoctor.MetricTest do
           [{:segment_available, 37, 3000}] ++
           frame(60, 52, 42_500) ++ [{:segment_available, 52, 43_200}]
 
-      assert %{latest_samples: [700, 500]} = latency(events)
+      assert %{recent_samples_ms: [700, 500]} = latency(events)
     end
 
     test "the median covers every segment, the latest samples only the newest" do
@@ -576,8 +588,8 @@ defmodule StreamDoctor.MetricTest do
 
       report = latency(segments)
 
-      assert report.latest_samples == Enum.to_list(60..51//-1)
-      assert report.ms == 31
+      assert report.recent_samples_ms == Enum.to_list(60..51//-1)
+      assert report.latency_ms == %{min: 1, median: 31, max: 60}
     end
   end
 
@@ -594,7 +606,7 @@ defmodule StreamDoctor.MetricTest do
                timeouts: 0,
                http_statuses: %{},
                response_ms: %{min: nil, max: nil, median: nil},
-               latest_samples: []
+               recent_samples_ms: []
              }
     end
 
@@ -612,7 +624,7 @@ defmodule StreamDoctor.MetricTest do
                timeouts: 0,
                http_statuses: %{200 => 2, 404 => 1},
                response_ms: %{min: 10, max: 30, median: 20},
-               latest_samples: [20, 30, 10]
+               recent_samples_ms: [20, 30, 10]
              }
     end
 
@@ -630,7 +642,7 @@ defmodule StreamDoctor.MetricTest do
                timeouts: 1,
                http_statuses: %{200 => 1},
                response_ms: %{min: 10, max: 10, median: 10},
-               latest_samples: [10]
+               recent_samples_ms: [10]
              }
     end
 
@@ -638,7 +650,7 @@ defmodule StreamDoctor.MetricTest do
       report = requests(Enum.map(1..60, &{:playlist_requested, 200, &1}))
 
       assert report.requests == 60
-      assert report.latest_samples == Enum.to_list(60..51//-1)
+      assert report.recent_samples_ms == Enum.to_list(60..51//-1)
       assert report.response_ms == %{min: 1, max: 60, median: 31}
     end
 
@@ -663,7 +675,7 @@ defmodule StreamDoctor.MetricTest do
                current_age_ms: nil,
                age_ms: %{min: nil, max: nil, median: nil},
                stale: 0,
-               latest_samples: []
+               recent_samples_ms: []
              }
     end
 
@@ -676,7 +688,7 @@ defmodule StreamDoctor.MetricTest do
                current_age_ms: 900,
                age_ms: %{min: 2100, max: 2100, median: 2100},
                stale: 0,
-               latest_samples: [2100]
+               recent_samples_ms: [2100]
              }
     end
 
@@ -688,14 +700,15 @@ defmodule StreamDoctor.MetricTest do
         read(4000, {5, 2000})
       ]
 
-      assert %{status: :waiting, stale: 1, current_age_ms: 4000, latest_samples: []} = age(events)
+      assert %{status: :waiting, stale: 1, current_age_ms: 4000, recent_samples_ms: []} =
+               age(events)
 
-      assert %{stale: 2, current_age_ms: 3500, age_ms: %{max: 4500}, latest_samples: [4500]} =
+      assert %{stale: 2, current_age_ms: 3500, age_ms: %{max: 4500}, recent_samples_ms: [4500]} =
                age(events ++ [read(4500, {6, 2000}), read(8000, {6, 2000})])
     end
 
     test "a stall nobody read the playlist during is counted when the segment shows up" do
-      assert %{stale: 1, current_age_ms: 0, latest_samples: [9000]} =
+      assert %{stale: 1, current_age_ms: 0, recent_samples_ms: [9000]} =
                age([read(0, {5, 2000}), read(9000, {6, 2000})])
     end
 
@@ -714,7 +727,7 @@ defmodule StreamDoctor.MetricTest do
     test "age_ms covers every segment, the latest samples only the newest" do
       events = Enum.map(0..20, &read(&1 * &1, {&1, 2000}))
 
-      assert age(events).latest_samples == Enum.map(20..11//-1, &(2 * &1 - 1))
+      assert age(events).recent_samples_ms == Enum.map(20..11//-1, &(2 * &1 - 1))
       assert age(events).age_ms == %{min: 1, max: 39, median: 21}
     end
   end

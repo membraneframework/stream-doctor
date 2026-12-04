@@ -112,7 +112,7 @@ export interface Desync {
 /** Time from the streamer starting to the first segment appearing; needs `addViewer()` before `startStreamer()`. */
 export interface TimeToFirstFrame {
   status: "waiting" | "measured" | "missed_first_frame" | "no_streamer";
-  ms: number | null;
+  value_ms: number | null;
 }
 
 /** `count` numbers missing from `frame` on, or `count` extra arrivals of `frame`. */
@@ -152,8 +152,8 @@ export interface FrameSequence {
 /** How long a frame takes to become downloadable. */
 export interface AvailabilityLatency {
   status: "waiting" | "measured";
-  ms: number | null;
-  latest_samples: number[];
+  latency_ms: { min: number | null; median: number | null; max: number | null };
+  recent_samples_ms: number[];
 }
 
 /** How the media playlist reloads were answered, counted once the playlist lists a segment. */
@@ -164,7 +164,7 @@ export interface PlaylistRequests {
   timeouts: number;
   http_statuses: Record<string, number>;
   response_ms: { min: number | null; max: number | null; median: number | null };
-  latest_samples: number[];
+  recent_samples_ms: number[];
 }
 
 /** How long the media playlist goes without a new segment; `stale` counts ages past 1.5 target durations. */
@@ -174,7 +174,7 @@ export interface PlaylistAge {
   current_age_ms: number | null;
   age_ms: { min: number | null; max: number | null; median: number | null };
   stale: number;
-  latest_samples: number[];
+  recent_samples_ms: number[];
 }
 
 /** How long faults of one kind lasted, in milliseconds. */

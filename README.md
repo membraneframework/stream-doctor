@@ -111,7 +111,7 @@ expect(metrics.desync.status).toBe("measured"); // any test runner's assertion
 expect(metrics.time_to_first_frame.status).toBe("measured");
 
 expect(Math.abs(metrics.desync.audio_ahead_ms.median)).toBeLessThan(50);
-expect(metrics.time_to_first_frame.ms).toBeLessThan(5000);
+expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
 expect(metrics.frame_sequence.video.reordered.total_frame_count).toBe(0);
 expect(metrics.frame_sequence.video.missing.total_frame_count).toBe(0);
 expect(metrics.frame_sequence.video.duplicated.total_frame_count).toBe(0);

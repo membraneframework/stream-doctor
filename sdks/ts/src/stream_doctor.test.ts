@@ -20,6 +20,12 @@ const desync = {
   recent_samples_ms: [-12, -10],
 };
 
+const availabilityLatency = {
+  status: "measured",
+  latency_ms: { min: 2_380, median: 2_400, max: 2_400 },
+  recent_samples_ms: [2_400, 2_380],
+};
+
 const frameSequence = {
   status: "measured",
   method: "markers",
@@ -65,9 +71,9 @@ const routes: Record<string, (body: any) => object> = {
       status: "ended",
       metrics: {
         desync,
-        time_to_first_frame: { status: "measured", ms: 1_800 },
+        time_to_first_frame: { status: "measured", value_ms: 1_800 },
         frame_sequence: frameSequence,
-        availability_latency: { status: "measured", ms: 2_400, latest_samples: [2_400, 2_380] },
+        availability_latency: availabilityLatency,
       },
       playlist: {
         variants: [
@@ -204,17 +210,17 @@ test("addViewer creates a viewer whose metrics and stop go through the API", asy
   assert.equal(viewer.id, "v1");
   assert.deepEqual(await viewer.metrics(), {
     desync,
-    time_to_first_frame: { status: "measured", ms: 1_800 },
+    time_to_first_frame: { status: "measured", value_ms: 1_800 },
     frame_sequence: frameSequence,
-    availability_latency: { status: "measured", ms: 2_400, latest_samples: [2_400, 2_380] },
+    availability_latency: availabilityLatency,
   } as object);
   const done = await viewer.waitUntilDone({ intervalMs: 1 });
   assert.equal(done.hls_url, "http://cdn/index.m3u8");
   assert.deepEqual(await viewer.stop(), {
     desync,
-    time_to_first_frame: { status: "measured", ms: 1_800 },
+    time_to_first_frame: { status: "measured", value_ms: 1_800 },
     frame_sequence: frameSequence,
-    availability_latency: { status: "measured", ms: 2_400, latest_samples: [2_400, 2_380] },
+    availability_latency: availabilityLatency,
   });
   await assert.rejects(viewer.status(), /HTTP 404/);
 });

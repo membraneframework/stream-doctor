@@ -2,10 +2,10 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
   @evidence 10
 
   @moduledoc """
-  Measures how long a frame takes to get from the streamer to being downloadable by the viewer, as the median of all samples.
+  Measures how long a frame takes to get from the streamer to being downloadable by the viewer, over all samples.
   Returns a report with three fields:
-    * `ms` - the median of all samples, one per segment the playlist was seen to add, each taken on the segment's last decoded frame: from when the streamer sent it to when the playlist listed the segment.
-    * `latest_samples` - the #{@evidence} newest samples
+    * `latency_ms` - the `min`, `median` and `max` of all samples, one per segment the playlist was seen to add, each taken on the segment's last decoded frame: from when the streamer sent it to when the playlist listed the segment.
+    * `recent_samples_ms` - the #{@evidence} newest samples
     * `status` - `:waiting` until the first sample is taken, `:measured` from then on
   """
 
@@ -80,8 +80,8 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
   def report(state) do
     %{
       status: if(state.samples == [], do: :waiting, else: :measured),
-      ms: Distribution.summary(state.latencies).median,
-      latest_samples: Enum.map(state.samples, fn {_segment, ms} -> ms end)
+      latency_ms: Distribution.summary(state.latencies),
+      recent_samples_ms: Enum.map(state.samples, fn {_segment, ms} -> ms end)
     }
   end
 
