@@ -15,7 +15,7 @@ defmodule StreamDoctor.Server do
   @metric_specs [
     {Metric.AvDrift, []},
     {Metric.TimeToFirstFrame, []},
-    {Metric.Frames, []},
+    {Metric.FrameSequence, []},
     {Metric.AvailabilityLatency, []},
     {Metric.PlaylistRequests, []},
     {Metric.PlaylistAge, []},
