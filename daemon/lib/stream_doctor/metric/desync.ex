@@ -1,10 +1,10 @@
-defmodule StreamDoctor.Metric.AvDrift do
+defmodule StreamDoctor.Metric.Desync do
   @moduledoc """
   Measures A/V desync the way a pts-syncing player would see it:
 
-      drift = (audio pts - symbol_number * symbol duration) - (video pts - frame_number * frame duration)
+      audio_ahead = (video pts - frame_number * frame duration) - (audio pts - symbol_number * symbol duration)
 
-  Positive result means that audio content is later than video.
+  Positive result means that audio content is earlier than video.
   """
 
   @behaviour StreamDoctor.Metric
@@ -18,7 +18,7 @@ defmodule StreamDoctor.Metric.AvDrift do
 
   @impl true
   def name do
-    :av_drift
+    :desync
   end
 
   @impl true
@@ -29,7 +29,7 @@ defmodule StreamDoctor.Metric.AvDrift do
       frame_duration: nil,
       video_offset: nil,
       audio: nil,
-      drifts: Distribution.new(),
+      aheads: Distribution.new(),
       samples: []
     }
   end
@@ -77,13 +77,13 @@ defmodule StreamDoctor.Metric.AvDrift do
         last -> Metric.unwrap(symbol_number, last, Tone.max_symbol())
       end
 
-    drift_ms = to_ms(round(pts - symbol_number * symbol_duration() - video_offset))
+    ahead_ms = to_ms(round(video_offset - (pts - symbol_number * symbol_duration())))
 
     %{
       state
       | audio: symbol_number,
-        drifts: Distribution.add(state.drifts, drift_ms),
-        samples: Enum.take([drift_ms | state.samples], @evidence)
+        aheads: Distribution.add(state.aheads, ahead_ms),
+        samples: Enum.take([ahead_ms | state.samples], @evidence)
     }
   end
 
@@ -95,9 +95,10 @@ defmodule StreamDoctor.Metric.AvDrift do
   @impl true
   def report(state) do
     %{
-      drift_ms: Distribution.summary(state.drifts).median,
-      frame_duration_ms: to_ms(state.frame_duration),
-      latest_samples: state.samples
+      status: if(state.samples == [], do: :waiting, else: :measured),
+      video_frame_duration_ms: to_ms(state.frame_duration),
+      audio_ahead_ms: Distribution.summary(state.aheads),
+      recent_samples_ms: state.samples
     }
   end
 
