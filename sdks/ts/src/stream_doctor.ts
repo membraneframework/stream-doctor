@@ -304,9 +304,16 @@ class Session {
     return new Streamer(this.daemonUrl, ready);
   }
 
-  /** Starts a viewer collecting metrics from the HLS playlist at `hlsUrl`. */
-  async watch(hlsUrl: string): Promise<Viewer> {
-    const { id } = await api<ViewerStatus>("POST", "/viewers", { hls_url: hlsUrl }, this.daemonUrl);
+  /**
+   * Starts a viewer collecting metrics from the HLS playlist at `hlsUrl`. It fails if the playlist
+   * lists no segment within `playlistTimeoutMs`, 2 minutes by default.
+   */
+  async watch(
+    hlsUrl: string,
+    { playlistTimeoutMs }: { playlistTimeoutMs?: number } = {}
+  ): Promise<Viewer> {
+    const body = { hls_url: hlsUrl, playlist_timeout_ms: playlistTimeoutMs };
+    const { id } = await api<ViewerStatus>("POST", "/viewers", body, this.daemonUrl);
     return new Viewer(this.daemonUrl, id);
   }
 

@@ -41,9 +41,10 @@ defmodule StreamDoctor.Server do
     GenServer.call(__MODULE__, :streamer)
   end
 
-  @spec start_viewer(String.t()) :: {:ok, map()}
-  def start_viewer(hls_url) do
-    GenServer.call(__MODULE__, {:start_viewer, hls_url})
+  @doc "Starts a viewer, `timeout` being how long it waits for the playlist to list a segment."
+  @spec start_viewer(String.t(), timeout: non_neg_integer()) :: {:ok, map()}
+  def start_viewer(hls_url, watcher_opts \\ []) do
+    GenServer.call(__MODULE__, {:start_viewer, hls_url, watcher_opts})
   end
 
   @spec stop_viewer(String.t()) :: {:ok, map()} | {:error, :not_found}
@@ -120,10 +121,10 @@ defmodule StreamDoctor.Server do
   end
 
   @impl true
-  def handle_call({:start_viewer, hls_url}, _from, state) do
+  def handle_call({:start_viewer, hls_url, watcher_opts}, _from, state) do
     id = "viewer-#{state.next_id}"
     {:ok, collector} = start_child({Collector, @metric_specs})
-    {:ok, watcher} = start_child({Watcher, url: hls_url, notify: {self(), id}})
+    {:ok, watcher} = start_child({Watcher, [url: hls_url, notify: {self(), id}] ++ watcher_opts})
 
     if state.streamer != nil do
       Collector.record(collector, {:streamer_started, :missed})

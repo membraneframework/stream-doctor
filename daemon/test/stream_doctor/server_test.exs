@@ -38,4 +38,32 @@ defmodule StreamDoctor.ServerTest do
     assert_receive :segment_requested, 5_000
     assert {:ok, %{status: :receiving, error: nil}} = Server.viewer(id)
   end
+
+  defp post_viewer(body) do
+    :post
+    |> Plug.Test.conn("/viewers", JSON.encode!(body))
+    |> Plug.Conn.put_req_header("content-type", "application/json")
+    |> StreamDoctor.Api.call(StreamDoctor.Api.init([]))
+  end
+
+  test "a viewer gives up on a missing playlist after the timeout it was started with" do
+    Req.Test.stub(:http, &Plug.Conn.send_resp(&1, 404, ""))
+
+    conn = post_viewer(%{hls_url: "http://cdn.example/live.m3u8", playlist_timeout_ms: 50})
+    assert %{status: 201, resp_body: body} = conn
+    %{"id" => id} = JSON.decode!(body)
+    on_exit(fn -> Server.stop_viewer(id) end)
+
+    Process.sleep(600)
+    assert {:ok, %{status: :failed, error: error}} = Server.viewer(id)
+    assert error =~ "within timeout"
+  end
+
+  test "a playlist timeout that is not a positive integer is refused" do
+    for timeout <- [0, -5, "60000", 1.5] do
+      conn = post_viewer(%{hls_url: "http://cdn.example/live.m3u8", playlist_timeout_ms: timeout})
+      assert %{status: 400} = conn
+      assert conn.resp_body =~ "playlist_timeout_ms"
+    end
+  end
 end

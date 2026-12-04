@@ -177,7 +177,9 @@ it directly, it listens on port 4040 (`PORT` to change it) and speaks JSON:
   `{"input": {"file": "clip.mp4"}, ...}`,
   `GET /streamer`, `DELETE /streamer`,
 * `POST /viewers` `{"hls_url": "https://....m3u8"}`, `GET /viewers/:id`,
-  `DELETE /viewers/:id`,
+  `DELETE /viewers/:id`. A viewer fails if the playlist lists no segment within
+  2 minutes, `"playlist_timeout_ms"` changes that (`playlistTimeoutMs` in
+  `session.watch(hlsUrl, { playlistTimeoutMs })`),
 * `GET /status`.
 
 Metrics collected by a viewer or the streamer are returned under `metrics`.

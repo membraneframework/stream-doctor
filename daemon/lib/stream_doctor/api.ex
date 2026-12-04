@@ -3,7 +3,7 @@ defmodule StreamDoctor.Api do
   JSON API, listens on `PORT` (default 4040).
 
     * `POST/GET/DELETE /streamer` - `{"input", "rtmp_url"}`
-    * `POST /viewers` - `{"hls_url"}`
+    * `POST /viewers` - `{"hls_url", "playlist_timeout_ms"}`, the timeout being optional
     * `GET/DELETE /viewers/:id`
     * `GET /status`
   """
@@ -51,6 +51,14 @@ defmodule StreamDoctor.Api do
 
   post "/viewers" do
     case conn.body_params do
+      %{"hls_url" => hls_url, "playlist_timeout_ms" => timeout}
+      when is_integer(timeout) and timeout > 0 ->
+        {:ok, viewer} = Server.start_viewer(hls_url, timeout: timeout)
+        send_json(conn, 201, viewer)
+
+      %{"playlist_timeout_ms" => _invalid} ->
+        send_json(conn, 400, %{error: "playlist_timeout_ms must be a positive integer"})
+
       %{"hls_url" => hls_url} ->
         {:ok, viewer} = Server.start_viewer(hls_url)
         send_json(conn, 201, viewer)

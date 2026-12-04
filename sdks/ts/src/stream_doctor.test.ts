@@ -38,11 +38,12 @@ const routes: Record<string, (body: any) => object> = {
     live: streamerPolls > 2,
   }),
   "DELETE /streamer": () => ({ status: "stopped" }),
-  "POST /viewers": ({ hls_url }) => {
+  "POST /viewers": ({ hls_url, playlist_timeout_ms }) => {
     const id = `v${viewers.size + 1}`;
     viewers.set(id, {
       id,
       hls_url,
+      playlist_timeout_ms,
       status: "ended",
       metrics: {
         av_drift: { drift_ms: 12 },
@@ -198,6 +199,18 @@ test("watch creates a viewer whose metrics and stop go through the API", async (
     availability_latency: { status: "measured", ms: 2_400, latest_samples: [2_400, 2_380] },
   });
   await assert.rejects(viewer.status(), /HTTP 404/);
+});
+
+test("watch passes the playlist timeout on, and leaves it out when not given", async () => {
+  const s = await session({ daemonUrl: url });
+  const patient = await s.watch("http://cdn/index.m3u8", { playlistTimeoutMs: 600_000 });
+  const plain = await s.watch("http://cdn/index.m3u8");
+
+  const timeout = (id: string) =>
+    (viewers.get(id) as { playlist_timeout_ms?: number }).playlist_timeout_ms;
+
+  assert.equal(timeout(patient.id), 600_000);
+  assert.equal(timeout(plain.id), undefined);
 });
 
 test("a viewer reports what the playlist declares about the stream", async () => {
