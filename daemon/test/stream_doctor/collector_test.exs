@@ -9,7 +9,7 @@ defmodule StreamDoctor.CollectorTest do
       Collector.start_link([
         {Metric.AvDrift, []},
         {Metric.TimeToFirstFrame, []},
-        {Metric.Frames, []},
+        {Metric.FrameSequence, []},
         {Metric.AvailabilityLatency, []}
       ])
 
@@ -32,9 +32,18 @@ defmodule StreamDoctor.CollectorTest do
     assert %{
              av_drift: %{drift_ms: 0},
              time_to_first_frame: %{status: :measured, ms: 1_200},
-             frames: %{
-               video: %{reordered: %{count: 0}, missing: %{count: 0}, duplicated: %{count: 0}},
-               audio: %{reordered: %{count: 0}, missing: %{count: 0}, duplicated: %{count: 0}}
+             frame_sequence: %{
+               status: :measured,
+               video: %{
+                 reordered: %{total_frame_count: 0},
+                 missing: %{total_frame_count: 0},
+                 duplicated: %{total_frame_count: 0}
+               },
+               audio: %{
+                 reordered: %{total_frame_count: 0},
+                 missing: %{total_frame_count: 0},
+                 duplicated: %{total_frame_count: 0}
+               }
              },
              availability_latency: %{status: :measured, ms: 420}
            } = Collector.report(collector)

@@ -114,19 +114,36 @@ export interface TimeToFirstFrame {
   ms: number | null;
 }
 
-/** One frame number, or an inclusive run of them. */
-export type FrameGap = [number] | [number, number];
-
-/** A frame number and how many extra times it arrived. */
-export type FrameRepeat = [number, number];
-
-export interface FrameFaults {
-  reordered: { count: number | null; max_depth: number | null; permutations: number[][] };
-  missing: { count: number | null; gaps: FrameGap[] };
-  duplicated: { count: number | null; repeats: FrameRepeat[] };
+/** `count` numbers missing from `frame` on, or `count` extra arrivals of `frame`. */
+export interface FrameRun {
+  frame: number;
+  count: number;
 }
 
-export interface TrackFrameFaults {
+/** Numbers in the order they arrived, and how far the deepest of them fell back. */
+export interface FrameReordering {
+  frames: number[];
+  depth: number;
+}
+
+/** `null` counts until the track is decoded. */
+export interface FrameFaults {
+  reordered: {
+    total_frame_count: number | null;
+    max_depth: number | null;
+    events: FrameReordering[];
+  };
+  missing: { total_frame_count: number | null; max_in_a_row: number | null; events: FrameRun[] };
+  duplicated: {
+    total_frame_count: number | null;
+    max_repeated: number | null;
+    events: FrameRun[];
+  };
+}
+
+export interface FrameSequence {
+  status: "waiting" | "measured";
+  method: "markers";
   video: FrameFaults;
   audio: FrameFaults;
 }
@@ -183,7 +200,7 @@ export interface Content {
 export interface Metrics {
   av_drift?: AvDrift;
   time_to_first_frame?: TimeToFirstFrame;
-  frames?: TrackFrameFaults;
+  frame_sequence?: FrameSequence;
   availability_latency?: AvailabilityLatency;
   playlist_requests?: PlaylistRequests;
   playlist_age?: PlaylistAge;
