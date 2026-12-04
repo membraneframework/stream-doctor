@@ -18,7 +18,8 @@ defmodule StreamDoctor.Server do
     {Metric.Frames, []},
     {Metric.AvailabilityLatency, []},
     {Metric.PlaylistRequests, []},
-    {Metric.PlaylistAge, []}
+    {Metric.PlaylistAge, []},
+    {Metric.Content, []}
   ]
 
   def start_link(opts \\ []) do

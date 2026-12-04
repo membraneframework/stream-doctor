@@ -24,6 +24,8 @@ defmodule StreamDoctor.Metric do
              took_ms :: non_neg_integer()}
           | {:video_chunk_received, sequence_number :: non_neg_integer(),
              pts :: Membrane.Time.t()}
+          | {:video_picture_received, black? :: boolean(), pts :: Membrane.Time.t() | nil}
+          | {:audio_samples_received, silent? :: boolean(), pts :: Membrane.Time.t() | nil}
 
   @doc "Timebase of the `at_ms` fields above, shared by everything that stamps an event."
   @spec now_ms() :: integer()

@@ -105,6 +105,12 @@ impl Bar {
         v[chroma_kept..].fill(NEUTRAL_CHROMA);
     }
 
+    pub(crate) fn is_visible(&self, y_plane: &[u8]) -> bool {
+        let white_reference = self.square_luma_average(y_plane, self.square_xs[0]);
+        let black_reference = self.square_luma_average(y_plane, self.square_xs[1]);
+        white_reference - black_reference >= MIN_CONTRAST
+    }
+
     fn check_frame_size(&self, binary: &[u8]) {
         let expected = (self.width * self.height * 3 / 2) as usize;
         assert_eq!(
@@ -129,15 +135,12 @@ impl Bar {
         let y_size = (self.width * self.height) as usize;
         let y_plane = &binary[..y_size];
 
-        let square_luma_averages = self.square_xs.map(|x| self.square_luma_average(y_plane, x));
-        let white_reference = square_luma_averages[0];
-        let black_reference = square_luma_averages[1];
-
-        if white_reference - black_reference < MIN_CONTRAST {
+        if !self.is_visible(y_plane) {
             return Err(DecodingError::MarkersNotFound);
         }
 
-        let threshold = f32::midpoint(white_reference, black_reference);
+        let square_luma_averages = self.square_xs.map(|x| self.square_luma_average(y_plane, x));
+        let threshold = f32::midpoint(square_luma_averages[0], square_luma_averages[1]);
         let bits: BitVec<u8, Msb0> = square_luma_averages
             .iter()
             .map(|&v| v > threshold)
