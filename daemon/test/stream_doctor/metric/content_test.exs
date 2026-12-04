@@ -37,7 +37,7 @@ defmodule StreamDoctor.Metric.ContentTest do
       })
       |> child(:tap, %BufferTap{
         on_buffer: fn %{payload: pcm, pts: pts}, _info ->
-          Collector.record(collector, {:audio_samples_received, pcm, pts})
+          Collector.record(collector, {:audio_samples_received, Metric.Content.silent?(pcm), pts})
         end
       })
       |> child(:sink, Testing.Sink)

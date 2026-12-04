@@ -96,9 +96,7 @@ defmodule StreamDoctor.ReceiverPipeline do
       output_stream_format: %RawAudio{sample_format: :s16le, channels: 1, sample_rate: 48_000}
     })
     |> child(:audio_tap, %StreamDoctor.BufferTap{
-      on_buffer: fn %{payload: pcm, pts: pts}, _info ->
-        StreamDoctor.Collector.record(state.collector, {:audio_samples_received, pcm, pts})
-      end
+      on_buffer: fn buffer, _info -> report_samples(buffer, state.collector) end
     })
     |> child(:audio_marker_decoder, %StreamDoctor.Probe.Audio.MarkerDecoder{
       collector: state.collector
@@ -112,5 +110,10 @@ defmodule StreamDoctor.ReceiverPipeline do
   defp report_picture(buffer, %RawVideo{width: width, height: height}, collector) do
     black? = StreamDoctor.Native.video_black?(buffer.payload, width, height)
     StreamDoctor.Collector.record(collector, {:video_picture_received, black?, buffer.pts})
+  end
+
+  defp report_samples(buffer, collector) do
+    silent? = StreamDoctor.Metric.Content.silent?(buffer.payload)
+    StreamDoctor.Collector.record(collector, {:audio_samples_received, silent?, buffer.pts})
   end
 end

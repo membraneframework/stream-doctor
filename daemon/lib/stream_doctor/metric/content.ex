@@ -10,8 +10,8 @@ defmodule StreamDoctor.Metric.Content do
   Audio is silent below -60 dBFS for at least #{@min_silence_ms} ms.
 
   `status` is `:waiting` until the first frame or audio is decoded, `:measured` from then on.
-  Each fault reports, with `nil`s until its track is decoded:
-    * `duration_ms` - the `min`, `max` and `median` of up to #{@max_samples} newest faults, and the `total` of all of them
+  Each fault reports:
+    * `duration_ms` - `nil` until its track is decoded, then the `min`, `max` and `median` of up to #{@max_samples} newest faults, and the `total` of all of them
     * `events` - the #{@evidence} newest, each with its `start_ms` pts and `duration_ms`
   """
 
@@ -19,7 +19,7 @@ defmodule StreamDoctor.Metric.Content do
 
   alias StreamDoctor.Metric
 
-  @no_fault %{total_ms: 0, samples: [], started_at: nil, seen_at: nil, min_ms: 0}
+  @no_fault %{total_ms: 0, samples: [], started_at: nil, seen_at: nil, ignored_below_ms: 0}
 
   @impl true
   def name do
@@ -28,7 +28,7 @@ defmodule StreamDoctor.Metric.Content do
 
   @impl true
   def new(_opts) do
-    %{black: @no_fault, silence: %{@no_fault | min_ms: @min_silence_ms}}
+    %{black: @no_fault, silence: %{@no_fault | ignored_below_ms: @min_silence_ms}}
   end
 
   @impl true
@@ -37,8 +37,8 @@ defmodule StreamDoctor.Metric.Content do
   end
 
   @impl true
-  def record({:audio_samples_received, pcm, pts}, state) when not is_nil(pts) do
-    %{state | silence: track(state.silence, silent?(pcm), pts)}
+  def record({:audio_samples_received, silent?, pts}, state) when not is_nil(pts) do
+    %{state | silence: track(state.silence, silent?, pts)}
   end
 
   @impl true
@@ -57,7 +57,9 @@ defmodule StreamDoctor.Metric.Content do
     }
   end
 
-  defp silent?(pcm) do
+  @doc "Whether s16le samples are below -60 dBFS."
+  @spec silent?(binary()) :: boolean()
+  def silent?(pcm) do
     power = for <<sample::signed-little-16 <- pcm>>, reduce: 0, do: (sum -> sum + sample * sample)
     power < @silent_rms ** 2 * div(byte_size(pcm), 2)
   end
@@ -70,7 +72,7 @@ defmodule StreamDoctor.Metric.Content do
   end
 
   defp report_fault(%{seen_at: nil}) do
-    %{duration_ms: %{min: nil, max: nil, median: nil, total: nil}, events: []}
+    %{duration_ms: nil, events: []}
   end
 
   defp report_fault(fault) do
@@ -91,7 +93,7 @@ defmodule StreamDoctor.Metric.Content do
     duration_ms = fault.seen_at - started_at
     fault = %{fault | started_at: nil}
 
-    if duration_ms > 0 and duration_ms >= fault.min_ms do
+    if duration_ms > 0 and duration_ms >= fault.ignored_below_ms do
       event = %{start_ms: started_at, duration_ms: duration_ms}
 
       %{

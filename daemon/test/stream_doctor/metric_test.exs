@@ -683,16 +683,16 @@ defmodule StreamDoctor.MetricTest do
       events =
         for {amplitude, index} <- Enum.with_index(amplitudes) do
           pcm = :binary.copy(<<amplitude::signed-little-16>>, 960)
-          {:audio_samples_received, pcm, milliseconds(index * buffer_ms)}
+          {:audio_samples_received, Metric.Content.silent?(pcm), milliseconds(index * buffer_ms)}
         end
 
       content(events).audio.silence
     end
 
     test "each track is measured from its first frame or audio decoded" do
-      unseen = put_in(@no_faults.duration_ms.total, nil)
+      unseen = %{duration_ms: nil, events: []}
       picture = {:video_picture_received, false, 0}
-      samples = {:audio_samples_received, :binary.copy(<<3000::signed-little-16>>, 960), 0}
+      samples = {:audio_samples_received, false, 0}
 
       assert content([]) == %{
                status: :waiting,
@@ -718,13 +718,40 @@ defmodule StreamDoctor.MetricTest do
 
     test "frames and audio without a pts are skipped" do
       picture = {:video_picture_received, true, nil}
-      samples = {:audio_samples_received, :binary.copy(<<0::signed-little-16>>, 960), nil}
+      samples = {:audio_samples_received, true, nil}
 
       assert %{status: :waiting} = content([picture, samples])
     end
 
     test "a black picture that has only just begun is not reported yet" do
       assert pictures([false, true]) == @no_faults
+    end
+
+    test "a gap in pts while the picture is black counts as black" do
+      events =
+        for {black?, ms} <- [{false, 0}, {true, 40}, {true, 60_040}, {false, 60_080}] do
+          {:video_picture_received, black?, milliseconds(ms)}
+        end
+
+      assert content(events).video.black == %{
+               duration_ms: %{min: 60_040, max: 60_040, median: 60_040, total: 60_040},
+               events: [%{start_ms: 40, duration_ms: 60_040}]
+             }
+    end
+
+    test "a pts going backwards drops the black picture under way, the next one is measured" do
+      back = [{true, 1000}, {true, 1040}, {true, 200}, {false, 240}]
+      after_it = [{true, 280}, {true, 320}, {false, 360}]
+
+      events =
+        for {black?, ms} <- back ++ after_it do
+          {:video_picture_received, black?, milliseconds(ms)}
+        end
+
+      assert content(events).video.black == %{
+               duration_ms: %{min: 80, max: 80, median: 80, total: 80},
+               events: [%{start_ms: 280, duration_ms: 80}]
+             }
     end
 
     test "audio at -60 dBFS or above is not silence" do
