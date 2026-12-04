@@ -666,6 +666,8 @@ defmodule StreamDoctor.MetricTest do
   end
 
   describe "Content" do
+    @no_faults %{duration_ms: %{min: nil, max: nil, median: nil, total: 0}, events: []}
+
     defp content(events), do: Metric.Content.report(run(Metric.Content, [], events))
 
     defp pictures(blacks) do
@@ -687,22 +689,29 @@ defmodule StreamDoctor.MetricTest do
       content(events).audio.silence
     end
 
-    test "content is measured from the first frame or audio decoded" do
-      none = %{total_ms: 0, max_ms: 0, events: []}
+    test "each track is measured from its first frame or audio decoded" do
+      unseen = put_in(@no_faults.duration_ms.total, nil)
       picture = {:video_picture_received, false, 0}
       samples = {:audio_samples_received, :binary.copy(<<3000::signed-little-16>>, 960), 0}
 
-      assert content([]) == %{status: :waiting, video: %{black: none}, audio: %{silence: none}}
-      assert %{status: :measured, video: %{black: ^none}} = content([picture])
-      assert %{status: :measured, audio: %{silence: ^none}} = content([samples])
+      assert content([]) == %{
+               status: :waiting,
+               video: %{black: unseen},
+               audio: %{silence: unseen}
+             }
+
+      assert content([picture]) ==
+               %{status: :measured, video: %{black: @no_faults}, audio: %{silence: unseen}}
+
+      assert content([samples]) ==
+               %{status: :measured, video: %{black: unseen}, audio: %{silence: @no_faults}}
     end
 
     test "a black picture lasts until the first frame with a picture, or to now" do
       blacks = [false, true, true, false, true, true]
 
       assert pictures(blacks) == %{
-               total_ms: 120,
-               max_ms: 80,
+               duration_ms: %{min: 40, max: 80, median: 80, total: 120},
                events: [%{start_ms: 40, duration_ms: 80}, %{start_ms: 160, duration_ms: 40}]
              }
     end
@@ -715,15 +724,14 @@ defmodule StreamDoctor.MetricTest do
     end
 
     test "a black picture that has only just begun is not reported yet" do
-      assert pictures([false, true]) == %{total_ms: 0, max_ms: 0, events: []}
+      assert pictures([false, true]) == @no_faults
     end
 
     test "audio at -60 dBFS or above is not silence" do
-      assert sounds(List.duplicate(-33, 50)) == %{total_ms: 0, max_ms: 0, events: []}
+      assert sounds(List.duplicate(-33, 50)) == @no_faults
 
       assert sounds(List.duplicate(32, 50)) == %{
-               total_ms: 980,
-               max_ms: 980,
+               duration_ms: %{min: 980, max: 980, median: 980, total: 980},
                events: [%{start_ms: 0, duration_ms: 980}]
              }
     end
@@ -732,18 +740,15 @@ defmodule StreamDoctor.MetricTest do
       amplitudes = [3000] ++ List.duplicate(0, 20) ++ [3000] ++ List.duplicate(0, 11)
 
       assert sounds(amplitudes) == %{
-               total_ms: 600,
-               max_ms: 400,
+               duration_ms: %{min: 200, max: 400, median: 400, total: 600},
                events: [%{start_ms: 20, duration_ms: 400}, %{start_ms: 440, duration_ms: 200}]
              }
     end
 
     test "a gap shorter than 200 ms is not silence" do
-      assert sounds([3000] ++ List.duplicate(0, 9) ++ [3000]) ==
-               %{total_ms: 0, max_ms: 0, events: []}
-
-      assert %{total_ms: 0} = sounds([3000, 0, 3000], 199)
-      assert %{total_ms: 200} = sounds([3000, 0, 3000], 200)
+      assert sounds([3000] ++ List.duplicate(0, 9) ++ [3000]) == @no_faults
+      assert %{duration_ms: %{total: 0}} = sounds([3000, 0, 3000], 199)
+      assert %{duration_ms: %{total: 200}} = sounds([3000, 0, 3000], 200)
     end
 
     test "only the newest events are kept, all of them are summed" do
@@ -751,20 +756,26 @@ defmodule StreamDoctor.MetricTest do
       amplitudes = Enum.flat_map(1..12, fn _run -> List.duplicate(0, 10) ++ [3000] end)
 
       assert %{
-               total_ms: 1920,
-               max_ms: 160,
+               duration_ms: %{total: 1920, max: 160},
                events: [%{start_ms: 400, duration_ms: 160} | _] = black
              } = pictures(blacks)
 
       assert %{
-               total_ms: 2400,
-               max_ms: 200,
+               duration_ms: %{total: 2400, max: 200},
                events: [%{start_ms: 440, duration_ms: 200} | _] = silence
              } =
                sounds(amplitudes)
 
       assert length(black) == 10
       assert length(silence) == 10
+    end
+
+    test "min, max and median cover the 50 newest faults, the total all of them" do
+      long_then_short =
+        List.duplicate(true, 10) ++ [false] ++ List.flatten(List.duplicate([true, false], 50))
+
+      assert %{duration_ms: %{min: 40, max: 40, median: 40, total: 2400}} =
+               pictures(long_then_short)
     end
   end
 end

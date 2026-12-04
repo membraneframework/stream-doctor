@@ -7,7 +7,7 @@ defmodule StreamDoctor.ReceiverPipeline do
 
   use Membrane.Pipeline
 
-  alias Membrane.{AAC, H264, HTTPAdaptiveStream, RawAudio}
+  alias Membrane.{AAC, H264, HTTPAdaptiveStream, RawAudio, RawVideo}
 
   @spec start_link(keyword()) :: Membrane.Pipeline.on_start()
   def start_link(opts) do
@@ -70,15 +70,17 @@ defmodule StreamDoctor.ReceiverPipeline do
     get_child(:hls_source)
     |> via_out(:video_output)
     |> child(:segment_tap, %StreamDoctor.BufferTap{
-      on_buffer: fn buffer, _index -> report_segment(buffer, state.collector) end
+      on_buffer: fn buffer, _info -> report_segment(buffer, state.collector) end
     })
     |> child(:video_parser, %H264.Parser{
       output_alignment: :au,
       output_stream_structure: :annexb
     })
     |> child(:video_decoder, Membrane.H264.FFmpeg.Decoder)
-    |> child(:video_black_detector, %StreamDoctor.Probe.Video.BlackDetector{
-      collector: state.collector
+    |> child(:video_tap, %StreamDoctor.BufferTap{
+      on_buffer: fn buffer, %{stream_format: format} ->
+        report_picture(buffer, format, state.collector)
+      end
     })
     |> child(:video_marker_decoder, %StreamDoctor.Probe.Video.MarkerDecoder{
       collector: state.collector
@@ -94,7 +96,7 @@ defmodule StreamDoctor.ReceiverPipeline do
       output_stream_format: %RawAudio{sample_format: :s16le, channels: 1, sample_rate: 48_000}
     })
     |> child(:audio_tap, %StreamDoctor.BufferTap{
-      on_buffer: fn %{payload: pcm, pts: pts}, _index ->
+      on_buffer: fn %{payload: pcm, pts: pts}, _info ->
         StreamDoctor.Collector.record(state.collector, {:audio_samples_received, pcm, pts})
       end
     })
@@ -105,5 +107,10 @@ defmodule StreamDoctor.ReceiverPipeline do
 
   defp report_segment(%{pts: pts, metadata: %{hls_segment_number: segment}}, collector) do
     StreamDoctor.Collector.record(collector, {:video_chunk_received, segment, pts})
+  end
+
+  defp report_picture(buffer, %RawVideo{width: width, height: height}, collector) do
+    black? = StreamDoctor.Native.video_black?(buffer.payload, width, height)
+    StreamDoctor.Collector.record(collector, {:video_picture_received, black?, buffer.pts})
   end
 end

@@ -159,10 +159,15 @@ export interface PlaylistAge {
   latest_samples: number[];
 }
 
-/** How long faults of one kind lasted, in milliseconds. */
+/** How long faults of one kind lasted, in milliseconds; `null` until the track is decoded. */
 export interface ContentFaults {
-  total_ms: number;
-  max_ms: number;
+  /** `min`, `max` and `median` of up to 50 newest faults, and the `total` of all of them. */
+  duration_ms: {
+    min: number | null;
+    max: number | null;
+    median: number | null;
+    total: number | null;
+  };
   /** The newest ones, each with the pts it starts at. */
   events: { start_ms: number; duration_ms: number }[];
 }

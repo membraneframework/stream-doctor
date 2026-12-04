@@ -1,23 +1,25 @@
 defmodule StreamDoctor.Metric.Content do
   @silent_rms 32_768 / 1000
   @min_silence_ms 200
+  @max_samples 50
   @evidence 10
 
   @moduledoc """
   Measures how long the picture was black and the audio silent.
-  `StreamDoctor.Probe.Video.BlackDetector` decides which pictures are black.
+  A picture is black when its marker bar is gone and 98% of it has a luma of 32 or less.
   Audio is silent below -60 dBFS for at least #{@min_silence_ms} ms.
 
   `status` is `:waiting` until the first frame or audio is decoded, `:measured` from then on.
-  Each fault reports:
-    * `total_ms` - the total length of the faults
-    * `max_ms` - the longest one
+  Each fault reports, with `nil`s until its track is decoded:
+    * `duration_ms` - the `min`, `max` and `median` of up to #{@max_samples} newest faults, and the `total` of all of them
     * `events` - the #{@evidence} newest, each with its `start_ms` pts and `duration_ms`
   """
 
   @behaviour StreamDoctor.Metric
-  @no_black %{total_ms: 0, max_ms: 0, events: [], started_at: nil, seen_at: nil, min_ms: 0}
-  @no_silence %{@no_black | min_ms: @min_silence_ms}
+
+  alias StreamDoctor.Metric
+
+  @no_fault %{total_ms: 0, samples: [], started_at: nil, seen_at: nil, min_ms: 0}
 
   @impl true
   def name do
@@ -26,31 +28,21 @@ defmodule StreamDoctor.Metric.Content do
 
   @impl true
   def new(_opts) do
-    %{black: @no_black, silence: @no_silence}
+    %{black: @no_fault, silence: %{@no_fault | min_ms: @min_silence_ms}}
   end
 
   @impl true
-  def record({:video_picture_received, _black?, _pts = nil}, state) do
-    state
-  end
-
-  @impl true
-  def record({:audio_samples_received, _pcm, _pts = nil}, state) do
-    state
-  end
-
-  @impl true
-  def record({:video_picture_received, black?, pts}, state) do
+  def record({:video_picture_received, black?, pts}, state) when not is_nil(pts) do
     %{state | black: track(state.black, black?, pts)}
   end
 
   @impl true
-  def record({:audio_samples_received, pcm, pts}, state) do
+  def record({:audio_samples_received, pcm, pts}, state) when not is_nil(pts) do
     %{state | silence: track(state.silence, silent?(pcm), pts)}
   end
 
   @impl true
-  def record(_event_of_another_metric, state) do
+  def record(_event_without_pts_or_of_another_metric, state) do
     state
   end
 
@@ -71,14 +63,24 @@ defmodule StreamDoctor.Metric.Content do
   end
 
   defp track(fault, faulty?, pts) do
-    at = Membrane.Time.as_milliseconds(pts, :round)
-    fault = %{fault | seen_at: at}
+    at_ms = Membrane.Time.as_milliseconds(pts, :round)
+    fault = %{fault | seen_at: at_ms}
 
-    if faulty?, do: %{fault | started_at: fault.started_at || at}, else: close(fault)
+    if faulty?, do: %{fault | started_at: fault.started_at || at_ms}, else: close(fault)
+  end
+
+  defp report_fault(%{seen_at: nil}) do
+    %{duration_ms: %{min: nil, max: nil, median: nil, total: nil}, events: []}
   end
 
   defp report_fault(fault) do
-    fault |> close() |> Map.take([:total_ms, :max_ms, :events])
+    %{samples: samples, total_ms: total_ms} = close(fault)
+    durations = Enum.map(samples, & &1.duration_ms)
+
+    %{
+      duration_ms: durations |> Metric.min_max_median() |> Map.put(:total, total_ms),
+      events: samples |> Enum.take(@evidence) |> Enum.reverse()
+    }
   end
 
   defp close(%{started_at: nil} = fault) do
@@ -95,8 +97,7 @@ defmodule StreamDoctor.Metric.Content do
       %{
         fault
         | total_ms: fault.total_ms + duration_ms,
-          max_ms: max(fault.max_ms, duration_ms),
-          events: Enum.take(fault.events ++ [event], -@evidence)
+          samples: Enum.take([event | fault.samples], @max_samples)
       }
     else
       fault
