@@ -101,11 +101,12 @@ export interface StreamerStatus {
   metrics: { rtmp_publish?: RtmpPublish; error?: string };
 }
 
-/** Audio/video drift measured by a viewer, in milliseconds. */
-export interface AvDrift {
-  drift_ms: number | null;
-  frame_duration_ms: number | null;
-  latest_samples: number[];
+/** How far audio runs ahead of video, as a viewer measures it; negative when it lags. */
+export interface Desync {
+  status: "waiting" | "measured";
+  video_frame_duration_ms: number | null;
+  audio_ahead_ms: { min: number | null; median: number | null; max: number | null };
+  recent_samples_ms: number[];
 }
 
 /** Time from the streamer starting to the first segment appearing; needs `addViewer()` before `startStreamer()`. */
@@ -201,7 +202,7 @@ export interface Content {
 
 /** Metrics collected by a viewer. */
 export interface Metrics {
-  av_drift?: AvDrift;
+  desync?: Desync;
   time_to_first_frame?: TimeToFirstFrame;
   frame_sequence?: FrameSequence;
   availability_latency?: AvailabilityLatency;

@@ -29,7 +29,7 @@ try {
   let drift = null;
   for (let i = 0; i < SAMPLES; i++) {
     await sleep(SAMPLE_INTERVAL_MS);
-    drift = (await viewer.metrics()).av_drift?.drift_ms ?? null;
+    drift = (await viewer.metrics()).desync?.audio_ahead_ms.median ?? null;
     console.log(
       drift === null ? "A/V drift: not measured yet" : `A/V drift: ${drift} ms`,
     );

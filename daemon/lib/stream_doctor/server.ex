@@ -13,7 +13,7 @@ defmodule StreamDoctor.Server do
   alias StreamDoctor.Restarter
 
   @metric_specs [
-    {Metric.AvDrift, []},
+    {Metric.Desync, []},
     {Metric.TimeToFirstFrame, []},
     {Metric.FrameSequence, []},
     {Metric.AvailabilityLatency, []},

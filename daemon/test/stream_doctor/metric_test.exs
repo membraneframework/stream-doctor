@@ -9,7 +9,7 @@ defmodule StreamDoctor.MetricTest do
     Enum.reduce(events, module.new(opts), &module.record/2)
   end
 
-  describe "AvDrift" do
+  describe "Desync" do
     # Viewer-side events of a stream whose timestamps start at 1400 ms.
     # Frame i has pts 1400 ms + i / fps. Audio symbol m has pts
     # 1400 + m * 30 + shift_ms (the audio content shifted against the
@@ -39,39 +39,47 @@ defmodule StreamDoctor.MetricTest do
       end)
     end
 
-    defp drift(events), do: Metric.AvDrift.report(run(Metric.AvDrift, [], events)).drift_ms
+    defp desync(events), do: Metric.Desync.report(run(Metric.Desync, [], events))
+    defp ahead(events), do: desync(events).audio_ahead_ms.median
 
-    test "in-sync tracks report 0 drift (crossing the audio wrap point)" do
+    test "in-sync tracks report 0 desync (crossing the audio wrap point)" do
       # 130 s of stream; the audio counter wraps at 122.9 s
-      assert drift(av_events(130)) == 0
-      report = Metric.AvDrift.report(run(Metric.AvDrift, [], av_events(130)))
-      assert report.frame_duration_ms == 40
+      assert %{
+               status: :measured,
+               video_frame_duration_ms: 40,
+               audio_ahead_ms: %{min: 0, median: 0, max: 0},
+               recent_samples_ms: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+             } = desync(av_events(130))
     end
 
     test "a frame duration that isn't whole milliseconds doesn't ramp" do
       # 30 fps for 10 minutes, across the video counter's wrap at 16384
-      assert drift(av_events(600, 0, 0, 30)) == 0
-      assert_in_delta drift(av_events(600, 200, 0, 30)), 200, 1
-      assert_in_delta drift(av_events(60, 200, 300, 30)), 200, 1
+      assert ahead(av_events(600, 0, 0, 30)) == 0
+      assert_in_delta ahead(av_events(600, 200, 0, 30)), -200, 1
+      assert_in_delta ahead(av_events(60, 200, 300, 30)), -200, 1
     end
 
-    test "audio content later than the video's yields positive drift" do
-      assert_in_delta drift(av_events(10, 200)), 200, 1
-      assert_in_delta drift(av_events(10, -120)), -120, 1
+    test "audio content later than the video's is not ahead of it" do
+      assert_in_delta ahead(av_events(10, 200)), -200, 1
+      assert_in_delta ahead(av_events(10, -120)), 120, 1
     end
 
     test "joining mid-stream resolves the wrapped symbol against the video" do
       # first symbol seen is deep into the counter's cycles
-      assert_in_delta drift(av_events(6, 150, 30)), 150, 1
-      # ...even at the largest resolvable drift
-      assert_in_delta drift(av_events(6, 1800, 30)), 1800, 1
-      assert_in_delta drift(av_events(6, -1800, 30)), -1800, 1
+      assert_in_delta ahead(av_events(6, 150, 30)), -150, 1
+      # ...even at the largest resolvable desync
+      assert_in_delta ahead(av_events(6, 1800, 30)), -1800, 1
+      assert_in_delta ahead(av_events(6, -1800, 30)), 1800, 1
     end
 
-    test "reports nil until both tracks are decoded" do
-      assert drift(video_recv(0..50)) == nil
-      assert drift(audio_recv(0..50)) == nil
-      assert drift(audio_recv(0..50) ++ video_recv(0..50)) == nil
+    test "waits until both tracks are decoded" do
+      waiting = %{min: nil, median: nil, max: nil}
+
+      assert %{status: :waiting, audio_ahead_ms: ^waiting} = desync(video_recv(0..50))
+      assert %{status: :waiting, audio_ahead_ms: ^waiting} = desync(audio_recv(0..50))
+
+      assert %{status: :waiting, recent_samples_ms: []} =
+               desync(audio_recv(0..50) ++ video_recv(0..50))
     end
   end
 

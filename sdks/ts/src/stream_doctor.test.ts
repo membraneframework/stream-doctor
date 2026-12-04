@@ -13,6 +13,13 @@ let streamerPolls = 0;
 const viewers = new Map<string, object>();
 let requests: { method?: string; path?: string; body: unknown }[] = [];
 
+const desync = {
+  status: "measured",
+  video_frame_duration_ms: 33,
+  audio_ahead_ms: { min: -14, median: -12, max: -10 },
+  recent_samples_ms: [-12, -10],
+};
+
 const frameSequence = {
   status: "measured",
   method: "markers",
@@ -57,7 +64,7 @@ const routes: Record<string, (body: any) => object> = {
       hls_url,
       status: "ended",
       metrics: {
-        av_drift: { drift_ms: 12 },
+        desync,
         time_to_first_frame: { status: "measured", ms: 1_800 },
         frame_sequence: frameSequence,
         availability_latency: { status: "measured", ms: 2_400, latest_samples: [2_400, 2_380] },
@@ -196,7 +203,7 @@ test("addViewer creates a viewer whose metrics and stop go through the API", asy
   const viewer = await s.addViewer("http://cdn/index.m3u8");
   assert.equal(viewer.id, "v1");
   assert.deepEqual(await viewer.metrics(), {
-    av_drift: { drift_ms: 12 },
+    desync,
     time_to_first_frame: { status: "measured", ms: 1_800 },
     frame_sequence: frameSequence,
     availability_latency: { status: "measured", ms: 2_400, latest_samples: [2_400, 2_380] },
@@ -204,7 +211,7 @@ test("addViewer creates a viewer whose metrics and stop go through the API", asy
   const done = await viewer.waitUntilDone({ intervalMs: 1 });
   assert.equal(done.hls_url, "http://cdn/index.m3u8");
   assert.deepEqual(await viewer.stop(), {
-    av_drift: { drift_ms: 12 },
+    desync,
     time_to_first_frame: { status: "measured", ms: 1_800 },
     frame_sequence: frameSequence,
     availability_latency: { status: "measured", ms: 2_400, latest_samples: [2_400, 2_380] },

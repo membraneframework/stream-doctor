@@ -107,10 +107,10 @@ await streamer.waitUntilLive();
 // ... let it measure ...
 const metrics = await viewer.stop();
 
-expect(metrics.av_drift.drift_ms).not.toBeNull(); // any test runner's assertion
+expect(metrics.desync.status).toBe("measured"); // any test runner's assertion
 expect(metrics.time_to_first_frame.status).toBe("measured");
 
-expect(Math.abs(metrics.av_drift.drift_ms)).toBeLessThan(50);
+expect(Math.abs(metrics.desync.audio_ahead_ms.median)).toBeLessThan(50);
 expect(metrics.time_to_first_frame.ms).toBeLessThan(5000);
 expect(metrics.frame_sequence.video.reordered.total_frame_count).toBe(0);
 expect(metrics.frame_sequence.video.missing.total_frame_count).toBe(0);
