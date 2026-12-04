@@ -483,14 +483,14 @@ defmodule StreamDoctor.MetricTest do
       assert %{latest_samples: [700, 500]} = latency(events)
     end
 
-    test "only the newest samples are kept" do
+    test "the median covers every segment, the latest samples only the newest" do
       segments =
         Enum.flat_map(1..60, &(frame(&1, &1, &1 * 1000) ++ [{:segment_available, &1, &1 * 1001}]))
 
       report = latency(segments)
 
       assert report.latest_samples == Enum.to_list(60..51//-1)
-      assert report.ms == 36
+      assert report.ms == 31
     end
   end
 
@@ -547,12 +547,12 @@ defmodule StreamDoctor.MetricTest do
              }
     end
 
-    test "only the newest samples are kept" do
+    test "response_ms covers every answer, the latest samples only the newest" do
       report = requests(Enum.map(1..60, &{:playlist_requested, 200, &1}))
 
       assert report.requests == 60
       assert report.latest_samples == Enum.to_list(60..51//-1)
-      assert report.response_ms == %{min: 11, max: 60, median: 36}
+      assert report.response_ms == %{min: 1, max: 60, median: 31}
     end
 
     test "the report encodes to JSON" do
@@ -624,10 +624,11 @@ defmodule StreamDoctor.MetricTest do
       assert %{stale: 0, current_age_ms: 0} = age(events)
     end
 
-    test "only the newest samples are kept" do
+    test "age_ms covers every segment, the latest samples only the newest" do
       events = Enum.map(0..20, &read(&1 * &1, {&1, 2000}))
 
       assert age(events).latest_samples == Enum.map(20..11//-1, &(2 * &1 - 1))
+      assert age(events).age_ms == %{min: 1, max: 39, median: 21}
     end
   end
 
@@ -770,11 +771,11 @@ defmodule StreamDoctor.MetricTest do
       assert length(silence) == 10
     end
 
-    test "min, max and median cover the 50 newest faults, the total all of them" do
+    test "min, max, median and total cover every fault" do
       long_then_short =
         List.duplicate(true, 10) ++ [false] ++ List.flatten(List.duplicate([true, false], 50))
 
-      assert %{duration_ms: %{min: 40, max: 40, median: 40, total: 2400}} =
+      assert %{duration_ms: %{min: 40, max: 400, median: 40, total: 2400}} =
                pictures(long_then_short)
     end
   end
