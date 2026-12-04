@@ -10,10 +10,11 @@ defmodule StreamDoctor.Metric.AvDrift do
   @behaviour StreamDoctor.Metric
 
   alias StreamDoctor.Metric
+  alias StreamDoctor.Metric.Distribution
   alias StreamDoctor.Probe.Audio.Tone
   alias StreamDoctor.Probe.Video.Bar
 
-  @max_samples 50
+  @evidence 10
 
   @impl true
   def name do
@@ -28,6 +29,7 @@ defmodule StreamDoctor.Metric.AvDrift do
       frame_duration: nil,
       video_offset: nil,
       audio: nil,
+      drifts: Distribution.new(),
       samples: []
     }
   end
@@ -75,8 +77,14 @@ defmodule StreamDoctor.Metric.AvDrift do
         last -> Metric.unwrap(symbol_number, last, Tone.max_symbol())
       end
 
-    drift = round(pts - symbol_number * symbol_duration() - video_offset)
-    %{state | audio: symbol_number, samples: Enum.take([drift | state.samples], @max_samples)}
+    drift_ms = to_ms(round(pts - symbol_number * symbol_duration() - video_offset))
+
+    %{
+      state
+      | audio: symbol_number,
+        drifts: Distribution.add(state.drifts, drift_ms),
+        samples: Enum.take([drift_ms | state.samples], @evidence)
+    }
   end
 
   @impl true
@@ -87,9 +95,9 @@ defmodule StreamDoctor.Metric.AvDrift do
   @impl true
   def report(state) do
     %{
-      drift_ms: state.samples |> median() |> to_ms(),
+      drift_ms: Distribution.summary(state.drifts).median,
       frame_duration_ms: to_ms(state.frame_duration),
-      latest_samples: state.samples |> Enum.take(10) |> Enum.map(&to_ms/1)
+      latest_samples: state.samples
     }
   end
 
@@ -104,15 +112,6 @@ defmodule StreamDoctor.Metric.AvDrift do
 
   defp symbol_duration do
     Membrane.Time.milliseconds(Tone.symbol_ms())
-  end
-
-  defp median([]) do
-    nil
-  end
-
-  defp median(samples) do
-    sorted = Enum.sort(samples)
-    Enum.at(sorted, div(length(sorted), 2))
   end
 
   defp to_ms(nil) do

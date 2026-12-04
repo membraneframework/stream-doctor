@@ -162,7 +162,7 @@ export interface PlaylistAge {
 /** How long faults of one kind lasted, in milliseconds. */
 export interface ContentFaults {
   /**
-   * `min`, `max` and `median` of up to 50 newest faults, and the `total` of all of them;
+   * `min`, `max`, `median` and `total` of all faults;
    * `null` until the track is decoded.
    */
   duration_ms: {

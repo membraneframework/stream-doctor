@@ -49,31 +49,6 @@ defmodule StreamDoctor.Metric do
     end
   end
 
-  @doc "Upper median of `samples`, nil when there are none."
-  @spec median([number()]) :: number() | nil
-  def median([]) do
-    nil
-  end
-
-  def median(samples) do
-    sorted = Enum.sort(samples)
-    Enum.at(sorted, div(length(sorted), 2))
-  end
-
-  @doc "Smallest, largest and upper median of `samples`, each nil when there are none."
-  @spec min_max_median([number()]) :: %{
-          min: number() | nil,
-          max: number() | nil,
-          median: number() | nil
-        }
-  def min_max_median(samples) do
-    %{
-      min: Enum.min(samples, fn -> nil end),
-      max: Enum.max(samples, fn -> nil end),
-      median: median(samples)
-    }
-  end
-
   @doc "Key under which `report/1` results appear in summaries."
   @callback name() :: atom()
 

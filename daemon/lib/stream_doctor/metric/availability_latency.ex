@@ -1,17 +1,17 @@
 defmodule StreamDoctor.Metric.AvailabilityLatency do
-  @max_samples 50
   @evidence 10
 
   @moduledoc """
-  Measures how long a frame takes to get from the streamer to being downloadable by the viewer, as the median of up to #{@max_samples} samples.
+  Measures how long a frame takes to get from the streamer to being downloadable by the viewer, as the median of all samples.
   Returns a report with three fields:
-    * `ms` - the median of up to #{@max_samples} samples, one per segment the playlist was seen to add, each taken on the segment's last decoded frame: from when the streamer sent it to when the playlist listed the segment.
+    * `ms` - the median of all samples, one per segment the playlist was seen to add, each taken on the segment's last decoded frame: from when the streamer sent it to when the playlist listed the segment.
     * `latest_samples` - the #{@evidence} newest samples
     * `status` - `:waiting` until the first sample is taken, `:measured` from then on
   """
 
   @behaviour StreamDoctor.Metric
 
+  alias StreamDoctor.Metric.Distribution
   alias StreamDoctor.Probe.Video.Bar
 
   @sent_window 10_000
@@ -24,7 +24,15 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
 
   @impl true
   def new(_opts) do
-    %{samples: [], sent: %{}, chunks: %{}, listed: %{}, last_sent: %{}}
+    %{
+      latencies: Distribution.new(),
+      taken: %{},
+      samples: [],
+      sent: %{},
+      chunks: %{},
+      listed: %{},
+      last_sent: %{}
+    }
   end
 
   @impl true
@@ -57,6 +65,7 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
       state
       | listed: state.listed |> Map.put(segment, at) |> Map.filter(&(elem(&1, 0) >= oldest)),
         last_sent: Map.filter(state.last_sent, &(elem(&1, 0) >= oldest)),
+        taken: Map.filter(state.taken, &(elem(&1, 0) >= oldest)),
         chunks: Map.filter(state.chunks, &(elem(&1, 1) >= oldest))
     }
     |> sample(segment)
@@ -69,21 +78,31 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
 
   @impl true
   def report(state) do
-    samples = Enum.map(state.samples, fn {_segment, ms} -> ms end)
-    status = if samples == [], do: :waiting, else: :measured
-
     %{
-      status: status,
-      ms: StreamDoctor.Metric.median(samples),
-      latest_samples: Enum.take(samples, @evidence)
+      status: if(state.samples == [], do: :waiting, else: :measured),
+      ms: Distribution.summary(state.latencies).median,
+      latest_samples: Enum.map(state.samples, fn {_segment, ms} -> ms end)
     }
   end
 
   defp sample(state, segment) do
     with {:ok, listed_at} <- Map.fetch(state.listed, segment),
          {:ok, sent_at} <- Map.fetch(state.last_sent, segment) do
-      samples = [{segment, listed_at - sent_at} | List.keydelete(state.samples, segment, 0)]
-      %{state | samples: Enum.take(samples, @max_samples)}
+      ms = listed_at - sent_at
+      samples = [{segment, ms} | List.keydelete(state.samples, segment, 0)]
+
+      latencies =
+        case Map.fetch(state.taken, segment) do
+          {:ok, replaced} -> Distribution.remove(state.latencies, replaced)
+          :error -> state.latencies
+        end
+
+      %{
+        state
+        | latencies: Distribution.add(latencies, ms),
+          taken: Map.put(state.taken, segment, ms),
+          samples: Enum.take(samples, @evidence)
+      }
     else
       :error -> state
     end
