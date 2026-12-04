@@ -31,7 +31,7 @@ defmodule StreamDoctor.CollectorTest do
 
     assert %{
              desync: %{status: :measured, audio_ahead_ms: %{median: 0}},
-             time_to_first_frame: %{status: :measured, ms: 1_200},
+             time_to_first_frame: %{status: :measured, value_ms: 1_200},
              frame_sequence: %{
                status: :measured,
                video: %{
@@ -45,7 +45,7 @@ defmodule StreamDoctor.CollectorTest do
                  duplicated: %{total_frame_count: 0}
                }
              },
-             availability_latency: %{status: :measured, ms: 420}
+             availability_latency: %{status: :measured, latency_ms: %{median: 420}}
            } = Collector.report(collector)
   end
 end
