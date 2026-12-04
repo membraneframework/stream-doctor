@@ -1,4 +1,4 @@
-defmodule StreamDoctor.OptionsParser.Publisher.Synthetic.Audio do
+defmodule StreamDoctor.OptionsParser.Input.Synthetic.Audio do
   @moduledoc """
   Parses the audio settings of a synthetic input.
   """

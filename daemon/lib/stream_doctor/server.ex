@@ -9,7 +9,7 @@ defmodule StreamDoctor.Server do
   alias StreamDoctor.HLS.Description
   alias StreamDoctor.HLS.Watcher
   alias StreamDoctor.Metric
-  alias StreamDoctor.OptionsParser.Publisher
+  alias StreamDoctor.OptionsParser.Input
   alias StreamDoctor.Restarter
 
   @metric_specs [
@@ -73,8 +73,11 @@ defmodule StreamDoctor.Server do
       if state.streamer, do: GenServer.stop(state.streamer.collector)
 
       started_at = Metric.now_ms()
-      sender = {StreamDoctor.SenderPipeline, input: parsed, rtmp_url: rtmp_url, on_live: self()}
-      {:ok, _supervisor, pid} = start_child(sender)
+
+      pipeline =
+        {StreamDoctor.Streamer.Pipeline, input: parsed, rtmp_url: rtmp_url, on_live: self()}
+
+      {:ok, _supervisor, pid} = start_child(pipeline)
 
       Process.monitor(pid)
       broadcast(state.viewers, {:streamer_started, {:watching, started_at}})
@@ -83,9 +86,9 @@ defmodule StreamDoctor.Server do
       Collector.record(collector, {:streamer_started, {:watching, started_at}})
 
       streamer = %{
-        pid: pid,
+        pipeline: pid,
         collector: collector,
-        input: Publisher.summary(parsed),
+        input: Input.summary(parsed),
         rtmp_url: rtmp_url,
         status: :streaming,
         error: nil,
@@ -134,7 +137,7 @@ defmodule StreamDoctor.Server do
     viewer = %{
       id: id,
       hls_url: hls_url,
-      pid: nil,
+      pipeline: nil,
       watcher: watcher,
       status: :waiting_for_playlist,
       error: nil,
@@ -153,7 +156,7 @@ defmodule StreamDoctor.Server do
         {:reply, {:error, :not_found}, state}
 
       viewer ->
-        for pid <- [viewer.watcher, viewer.pid], pid != nil, do: stop_child(pid)
+        for pid <- [viewer.watcher, viewer.pipeline], pid != nil, do: stop_child(pid)
         state = put_in(state.viewers[id].status, :stopped)
         {:reply, {:ok, viewer_summary(state.viewers[id])}, state}
     end
@@ -178,7 +181,7 @@ defmodule StreamDoctor.Server do
   end
 
   @impl true
-  def handle_info({:streamer_live, pid}, %{streamer: %{pid: pid} = streamer} = state) do
+  def handle_info({:streamer_live, pid}, %{streamer: %{pipeline: pid} = streamer} = state) do
     {:noreply, %{state | streamer: %{streamer | live: true}}}
   end
 
@@ -188,7 +191,7 @@ defmodule StreamDoctor.Server do
   end
 
   @impl true
-  def handle_info({:streamer_connected, pid, at}, %{streamer: %{pid: pid}} = state) do
+  def handle_info({:streamer_connected, pid, at}, %{streamer: %{pipeline: pid}} = state) do
     Collector.record(state.streamer.collector, {:streamer_connected, at})
     {:noreply, state}
   end
@@ -239,17 +242,17 @@ defmodule StreamDoctor.Server do
   defp start_receiving(%{status: :waiting_for_playlist} = viewer, {:first_frame_arrived, _at}) do
     describe_playlist(viewer)
 
-    receiver = {StreamDoctor.ReceiverPipeline, url: viewer.hls_url, collector: viewer.collector}
+    pipeline = {StreamDoctor.Viewer.Pipeline, url: viewer.hls_url, collector: viewer.collector}
 
     restarts = [
-      max_restarts: Application.fetch_env!(:stream_doctor, :receiver_restarts),
-      delay_ms: Application.fetch_env!(:stream_doctor, :receiver_restart_delay_ms)
+      max_restarts: Application.fetch_env!(:stream_doctor, :viewer_restarts),
+      delay_ms: Application.fetch_env!(:stream_doctor, :viewer_restart_delay_ms)
     ]
 
-    {:ok, pid} = start_child_with_restarts(receiver, restarts)
+    {:ok, pid} = start_child_with_restarts(pipeline, restarts)
     Process.monitor(pid)
 
-    %{viewer | pid: pid, status: :receiving}
+    %{viewer | pipeline: pid, status: :receiving}
   end
 
   defp start_receiving(viewer, _event), do: viewer
@@ -300,13 +303,13 @@ defmodule StreamDoctor.Server do
   defp watch_error({:shutdown, reason}) when is_binary(reason), do: reason
   defp watch_error(reason), do: inspect(reason)
 
-  defp mark_down_pid(%{streamer: %{pid: pid} = streamer} = state, pid, error) do
+  defp mark_down_pid(%{streamer: %{pipeline: pid} = streamer} = state, pid, error) do
     if error, do: Collector.record(streamer.collector, :streamer_failed)
     %{state | streamer: mark_down(streamer, error)}
   end
 
   defp mark_down_pid(state, pid, error) do
-    case Enum.find(state.viewers, fn {_id, viewer} -> viewer.pid == pid end) do
+    case Enum.find(state.viewers, fn {_id, viewer} -> viewer.pipeline == pid end) do
       {id, viewer} ->
         stop_child(viewer.watcher)
         put_in(state.viewers[id], mark_down(viewer, error))
@@ -324,7 +327,7 @@ defmodule StreamDoctor.Server do
     %{entity | status: :ended, error: error}
   end
 
-  defp terminate_pipeline(%{pid: pid, status: status} = entity)
+  defp terminate_pipeline(%{pipeline: pid, status: status} = entity)
        when pid != nil and status in [:streaming, :receiving] do
     Membrane.Pipeline.terminate(pid)
     %{entity | status: :stopped}
@@ -338,7 +341,7 @@ defmodule StreamDoctor.Server do
   defp idle(_state), do: :ok
 
   defp parse_input(input) do
-    case Publisher.parse(input) do
+    case Input.parse(input) do
       {:ok, parsed} -> {:ok, parsed}
       {:error, reason} -> {:error, {:invalid_input, reason}}
     end

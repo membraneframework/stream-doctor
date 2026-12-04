@@ -1,4 +1,4 @@
-defmodule StreamDoctor.SenderPipeline.Ingest.Synthetic.EncodingTest do
+defmodule StreamDoctor.Streamer.Input.Synthetic.EncodingTest do
   use ExUnit.Case, async: true
 
   import Membrane.ChildrenSpec
@@ -6,7 +6,7 @@ defmodule StreamDoctor.SenderPipeline.Ingest.Synthetic.EncodingTest do
 
   alias Membrane.H264
   alias Membrane.Testing
-  alias StreamDoctor.SenderPipeline.Ingest.Synthetic.VideoSource
+  alias StreamDoctor.Streamer.Input.Synthetic.VideoSource
 
   defp encode(encoder_options) do
     spec =

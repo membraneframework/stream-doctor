@@ -1,9 +1,9 @@
-defmodule StreamDoctor.OptionsParser.Publisher.Synthetic do
+defmodule StreamDoctor.OptionsParser.Input.Synthetic do
   @moduledoc """
   Parses the settings of a synthetic input.
   """
 
-  alias StreamDoctor.OptionsParser.Publisher.Synthetic.{Audio, Video}
+  alias StreamDoctor.OptionsParser.Input.Synthetic.{Audio, Video}
   alias StreamDoctor.OptionsParser.Options
 
   @type t :: %{video: Video.t(), audio: Audio.t(), duration: pos_integer() | nil}

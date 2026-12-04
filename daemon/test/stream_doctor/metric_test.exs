@@ -10,7 +10,7 @@ defmodule StreamDoctor.MetricTest do
   end
 
   describe "AvDrift" do
-    # Receiver-side events of a stream whose timestamps start at 1400 ms.
+    # Viewer-side events of a stream whose timestamps start at 1400 ms.
     # Frame i has pts 1400 ms + i / fps. Audio symbol m has pts
     # 1400 + m * 30 + shift_ms (the audio content shifted against the
     # video's). Counters are emitted wrapped, as the decoders produce them.

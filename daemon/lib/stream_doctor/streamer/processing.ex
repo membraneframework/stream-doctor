@@ -1,13 +1,13 @@
-defmodule StreamDoctor.SenderPipeline.Processing do
+defmodule StreamDoctor.Streamer.Processing do
   @moduledoc """
   Marks raw tracks with the marker a viewer decodes back, and encodes them.
   """
 
   import Membrane.ChildrenSpec
 
-  alias StreamDoctor.OptionsParser.Publisher.Synthetic, as: Config
+  alias StreamDoctor.OptionsParser.Input.Synthetic, as: Config
   alias StreamDoctor.Probe
-  alias StreamDoctor.SenderPipeline.Egress.RTMP
+  alias StreamDoctor.Streamer.Output.RTMP
 
   @type track_builders :: %{optional(RTMP.kind()) => Membrane.ChildrenSpec.t()}
 
