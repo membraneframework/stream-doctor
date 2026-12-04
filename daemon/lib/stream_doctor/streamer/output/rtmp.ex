@@ -1,6 +1,6 @@
-defmodule StreamDoctor.SenderPipeline.Egress.RTMP do
+defmodule StreamDoctor.Streamer.Output.RTMP do
   @moduledoc """
-  The RTMP output of a sender pipeline.
+  The RTMP output of a streamer pipeline.
   """
 
   import Membrane.ChildrenSpec

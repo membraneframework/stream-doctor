@@ -1,4 +1,4 @@
-defmodule StreamDoctor.OptionsParser.Publisher.Synthetic.Video do
+defmodule StreamDoctor.OptionsParser.Input.Synthetic.Video do
   @moduledoc """
   Parses the video settings of a synthetic input.
   """

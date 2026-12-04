@@ -1,4 +1,4 @@
-defmodule StreamDoctor.SenderPipeline.Ingest.Synthetic do
+defmodule StreamDoctor.Streamer.Input.Synthetic do
   @moduledoc """
   Sources that generate a video and a mono audio stream.
 
@@ -8,8 +8,8 @@ defmodule StreamDoctor.SenderPipeline.Ingest.Synthetic do
   import Membrane.ChildrenSpec
 
   alias Membrane.RawAudio
-  alias StreamDoctor.OptionsParser.Publisher.Synthetic, as: Config
-  alias StreamDoctor.SenderPipeline.Ingest.Synthetic.VideoSource
+  alias StreamDoctor.OptionsParser.Input.Synthetic, as: Config
+  alias StreamDoctor.Streamer.Input.Synthetic.VideoSource
 
   @frames_per_buffer 1024
 

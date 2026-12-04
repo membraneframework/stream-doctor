@@ -1,4 +1,4 @@
-defmodule StreamDoctor.SenderPipeline.Ingest.File do
+defmodule StreamDoctor.Streamer.Input.File do
   @moduledoc """
   Reads an MP4 file and decodes its tracks to raw video and audio.
   """
@@ -9,7 +9,7 @@ defmodule StreamDoctor.SenderPipeline.Ingest.File do
   require Membrane.Pad
 
   alias Membrane.{AAC, H264, H265, MP4, Pad, RawAudio, RawVideo, Transcoder}
-  alias StreamDoctor.SenderPipeline.Egress.RTMP
+  alias StreamDoctor.Streamer.Output.RTMP
 
   @spec spec(String.t()) :: Membrane.ChildrenSpec.t()
   def spec(path) do

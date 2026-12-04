@@ -157,7 +157,7 @@ test("publish posts the input and waitUntilLive polls until frames flow", async 
   assert.deepEqual(await streamer.stop(), { status: "stopped" });
 });
 
-test("publish sends a synthetic source as an object", async () => {
+test("publish sends a synthetic input as an object", async () => {
   requests = [];
   const s = await session({ daemonUrl: url });
   s.publish("rtmp://host/app/key", { synthetic: { video: { width: 320, fps: 10 } } });
