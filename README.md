@@ -1,38 +1,54 @@
 # stream-doctor
 
-<p align="center">
-  <img src="assets/demo.webp" alt="stream-doctor detecting a 500 ms audio delay in a buggy RTMP to HLS pipeline" width="800">
-</p>
-
-<p align="center">
-  <sub>The demo runs an RTMP to HLS pipeline that delays the audio track by
-  500 ms. A viewer of the output would notice that the lips are out of sync,
-  but not by how much. stream-doctor measures the mismatch and reports its
-  exact value.</sub>
-</p>
+**Playwright for your video pipeline.** stream-doctor publishes a stream into
+your pipeline, watches what comes out the other end and turns the comparison
+into metrics you can assert on. The goal is that regressions in sync, latency,
+frame delivery or playback quality get caught by CI, not by someone clicking
+through a list of manual checks before a release.
 
 [![npm](https://img.shields.io/npm/v/stream-doctor.svg)](https://www.npmjs.com/package/stream-doctor)
 [![CI](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml)
 
-Automated end-to-end testing for video infrastructure.
+<p align="center">
+  <img src="assets/frames_demo.webp" alt="stream-doctor passing against a healthy RTMP to HLS pipeline and failing against one that drops video frames" width="800">
+</p>
 
-> **Status: early proof of concept.** This repository shows the core idea
-> working on a single RTMP to HLS scenario with a handful of metrics. It is a
-> preview of the approach, not a finished product.
-> The planned scope, including a wider set of metrics,
-> chaos testing (packet loss, bandwidth limits, jitter), more ingest and
-> playback protocols, and SDKs for popular test runners, is described in
-> [issue #1](https://github.com/membraneframework/stream-doctor/issues/1).
-> Feedback on it is welcome.
+<p align="center">
+  <sub>Two runs of <a href="examples/frames.ts">examples/frames.ts</a>, recorded
+  separately and shown side by side. The pipeline on the right drops 9 of
+  every 45 video frames. A viewer of its output would notice the stutter, but
+  not how much is lost. stream-doctor counts the missing frames and fails the
+  test.</sub>
+</p>
 
-> Join the conversation in
+```ts
+const viewer = await session.watch(hlsUrl);
+const streamer = session.publish(rtmpUrl, { synthetic: {} });
+await streamer.waitUntilLive();
+// ... let it measure ...
+const metrics = await viewer.stop();
+
+expect(metrics.frames.video.missing.count).toBe(0);
+expect(Math.abs(metrics.av_drift.drift_ms)).toBeLessThan(50);
+expect(metrics.time_to_first_frame.ms).toBeLessThan(5000);
+```
+
+> **Early preview.** It covers RTMP in and HLS out today. The planned scope is
+> described in [issue #1](https://github.com/membraneframework/stream-doctor/issues/1),
+> and feedback is welcome in
 > [discussion #16](https://github.com/membraneframework/stream-doctor/discussions/16).
 
-stream-doctor publishes a stream into your pipeline, watches what comes out the
-other end and turns the comparison into metrics you can assert on. The goal is
-that regressions in sync, latency, frame delivery or playback quality get
-caught by CI, not by someone clicking through a list of manual checks before a
-release.
+## What it measures
+
+| Metric | What it catches |
+|---|---|
+| `av_drift` | Audio and video out of sync, in milliseconds |
+| `frames` | Video frames or audio lost, repeated or reordered |
+| `time_to_first_frame` | A slow start, from publishing to the first segment being available |
+| `availability_latency` | Delay between a frame being sent and being downloadable |
+| `playlist_age` | A playlist that stops getting new segments |
+| `playlist_requests` | Playlist reloads that fail, time out or respond slowly |
+| `rtmp_publish` | An ingest that refuses or drops the RTMP publish |
 
 Built on the [Membrane Framework](https://membrane.stream) and
 [Boombox](https://hexdocs.pm/boombox).
@@ -140,13 +156,18 @@ ffmpeg and python3):
 examples/working_infra.sh # a local RTMP -> HLS pipeline to measure against
 ```
 
-Then run a script like the one above against it, for example
-[`examples/av_drift.ts`](examples/av_drift.ts) with `node examples/av_drift.ts`.
-The example publishes an `.mp4` fixture, `test.mp4` in the current directory
-by default, or the path given as the first argument. The repository does not
-ship one, so bring any short file with both audio and video.
+Then run [`examples/frames.ts`](examples/frames.ts) against it with
+`node examples/frames.ts`. It publishes a synthetic stream, so it needs no
+media of your own, and it passes when no video frames are missing.
+`examples/dropping_infra.sh` is the same pipeline with 9 of every 45 video
+frames dropped, which the check should catch.
+
+[`examples/av_drift.ts`](examples/av_drift.ts) checks the audio and video sync
+the same way. It publishes an `.mp4` fixture, `test.mp4` in the current
+directory by default, or the path given as the first argument. The repository
+does not ship one, so bring any short file with both audio and video.
 `examples/buggy_infra.sh` is the same pipeline with the audio delayed by
-500 ms, which the check should catch.
+500 ms, which that check should catch.
 
 `session()` spawns the daemon bundled with the npm package on a free port,
 `session({ port })` picks the port and `session({ binary })` the executable.
