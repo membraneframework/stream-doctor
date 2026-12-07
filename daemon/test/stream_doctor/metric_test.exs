@@ -664,4 +664,145 @@ defmodule StreamDoctor.MetricTest do
                %{status: :measured, connection_status: :dropped, connect_ms: 250}
     end
   end
+
+  describe "Content" do
+    @no_faults %{duration_ms: %{min: nil, max: nil, median: nil, total: 0}, events: []}
+
+    defp content(events), do: Metric.Content.report(run(Metric.Content, [], events))
+
+    defp pictures(blacks) do
+      events =
+        for {black?, index} <- Enum.with_index(blacks) do
+          {:video_picture_received, black?, milliseconds(index * 40)}
+        end
+
+      content(events).video.black
+    end
+
+    defp sounds(amplitudes, buffer_ms \\ 20) do
+      events =
+        for {amplitude, index} <- Enum.with_index(amplitudes) do
+          pcm = :binary.copy(<<amplitude::signed-little-16>>, 960)
+          {:audio_samples_received, Metric.Content.silent?(pcm), milliseconds(index * buffer_ms)}
+        end
+
+      content(events).audio.silence
+    end
+
+    test "each track is measured from its first frame or audio decoded" do
+      unseen = %{duration_ms: nil, events: []}
+      picture = {:video_picture_received, false, 0}
+      samples = {:audio_samples_received, false, 0}
+
+      assert content([]) == %{
+               status: :waiting,
+               video: %{black: unseen},
+               audio: %{silence: unseen}
+             }
+
+      assert content([picture]) ==
+               %{status: :measured, video: %{black: @no_faults}, audio: %{silence: unseen}}
+
+      assert content([samples]) ==
+               %{status: :measured, video: %{black: unseen}, audio: %{silence: @no_faults}}
+    end
+
+    test "a black picture lasts until the first frame with a picture, or to now" do
+      blacks = [false, true, true, false, true, true]
+
+      assert pictures(blacks) == %{
+               duration_ms: %{min: 40, max: 80, median: 80, total: 120},
+               events: [%{start_ms: 40, duration_ms: 80}, %{start_ms: 160, duration_ms: 40}]
+             }
+    end
+
+    test "frames and audio without a pts are skipped" do
+      picture = {:video_picture_received, true, nil}
+      samples = {:audio_samples_received, true, nil}
+
+      assert %{status: :waiting} = content([picture, samples])
+    end
+
+    test "a black picture that has only just begun is not reported yet" do
+      assert pictures([false, true]) == @no_faults
+    end
+
+    test "a gap in pts while the picture is black counts as black" do
+      events =
+        for {black?, ms} <- [{false, 0}, {true, 40}, {true, 60_040}, {false, 60_080}] do
+          {:video_picture_received, black?, milliseconds(ms)}
+        end
+
+      assert content(events).video.black == %{
+               duration_ms: %{min: 60_040, max: 60_040, median: 60_040, total: 60_040},
+               events: [%{start_ms: 40, duration_ms: 60_040}]
+             }
+    end
+
+    test "a pts going backwards drops the black picture under way, the next one is measured" do
+      back = [{true, 1000}, {true, 1040}, {true, 200}, {false, 240}]
+      after_it = [{true, 280}, {true, 320}, {false, 360}]
+
+      events =
+        for {black?, ms} <- back ++ after_it do
+          {:video_picture_received, black?, milliseconds(ms)}
+        end
+
+      assert content(events).video.black == %{
+               duration_ms: %{min: 80, max: 80, median: 80, total: 80},
+               events: [%{start_ms: 280, duration_ms: 80}]
+             }
+    end
+
+    test "audio at -60 dBFS or above is not silence" do
+      assert sounds(List.duplicate(-33, 50)) == @no_faults
+
+      assert sounds(List.duplicate(32, 50)) == %{
+               duration_ms: %{min: 980, max: 980, median: 980, total: 980},
+               events: [%{start_ms: 0, duration_ms: 980}]
+             }
+    end
+
+    test "a silence lasts until the first sound after it, or to now" do
+      amplitudes = [3000] ++ List.duplicate(0, 20) ++ [3000] ++ List.duplicate(0, 11)
+
+      assert sounds(amplitudes) == %{
+               duration_ms: %{min: 200, max: 400, median: 400, total: 600},
+               events: [%{start_ms: 20, duration_ms: 400}, %{start_ms: 440, duration_ms: 200}]
+             }
+    end
+
+    test "a gap shorter than 200 ms is not silence" do
+      assert sounds([3000] ++ List.duplicate(0, 9) ++ [3000]) == @no_faults
+      assert %{duration_ms: %{total: 0}} = sounds([3000, 0, 3000], 199)
+      assert %{duration_ms: %{total: 200}} = sounds([3000, 0, 3000], 200)
+    end
+
+    test "only the newest events are kept, all of them are summed" do
+      blacks = Enum.flat_map(1..12, fn _run -> List.duplicate(true, 4) ++ [false] end)
+      amplitudes = Enum.flat_map(1..12, fn _run -> List.duplicate(0, 10) ++ [3000] end)
+
+      assert %{
+               duration_ms: %{total: 1920, max: 160},
+               events: [%{start_ms: 400, duration_ms: 160} | _] = black
+             } = pictures(blacks)
+
+      assert %{
+               duration_ms: %{total: 2400, max: 200},
+               events: [%{start_ms: 440, duration_ms: 200} | _] = silence
+             } =
+               sounds(amplitudes)
+
+      assert length(black) == 10
+      assert length(silence) == 10
+    end
+
+    test "min, max and median cover the 50 newest faults, the total all of them" do
+      long_then_short =
+        List.duplicate(true, 10) ++ [false] ++ List.flatten(List.duplicate([true, false], 50))
+
+      assert %{duration_ms: %{min: 40, max: 40, median: 40, total: 2400}} =
+               pictures(long_then_short)
+    end
+  end
 end

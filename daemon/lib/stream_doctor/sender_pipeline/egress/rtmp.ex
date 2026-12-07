@@ -47,7 +47,7 @@ defmodule StreamDoctor.SenderPipeline.Egress.RTMP do
 
   defp send_stamp(pid_to_notify) do
     %StreamDoctor.BufferTap{
-      on_buffer: fn _buffer, index ->
+      on_buffer: fn _buffer, %{index: index} ->
         send(pid_to_notify, {:video_frame_sent, rem(index, Bar.max_frame()), Metric.now_ms()})
       end
     }

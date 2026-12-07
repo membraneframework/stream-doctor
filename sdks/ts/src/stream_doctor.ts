@@ -159,6 +159,29 @@ export interface PlaylistAge {
   latest_samples: number[];
 }
 
+/** How long faults of one kind lasted, in milliseconds. */
+export interface ContentFaults {
+  /**
+   * `min`, `max` and `median` of up to 50 newest faults, and the `total` of all of them;
+   * `null` until the track is decoded.
+   */
+  duration_ms: {
+    min: number | null;
+    max: number | null;
+    median: number | null;
+    total: number;
+  } | null;
+  /** The newest ones, each with the pts it starts at. */
+  events: { start_ms: number; duration_ms: number }[];
+}
+
+/** A black picture, and audio below -60 dBFS for at least 200 ms. */
+export interface Content {
+  status: "waiting" | "measured";
+  video: { black: ContentFaults };
+  audio: { silence: ContentFaults };
+}
+
 /** Metrics collected by a viewer. */
 export interface Metrics {
   av_drift?: AvDrift;
@@ -167,6 +190,7 @@ export interface Metrics {
   availability_latency?: AvailabilityLatency;
   playlist_requests?: PlaylistRequests;
   playlist_age?: PlaylistAge;
+  content?: Content;
   error?: string;
 }
 

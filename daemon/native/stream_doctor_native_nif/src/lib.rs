@@ -1,6 +1,7 @@
 use rustler::{Atom, Binary, Env, NewBinary, Resource, ResourceArc};
 use stream_doctor_native::DecodingError;
 use stream_doctor_native::bar::{self, Bar, BarError};
+use stream_doctor_native::picture;
 use stream_doctor_native::tone::{self, Tone};
 
 mod atoms {
@@ -118,6 +119,11 @@ fn tone_decode(tone: &ToneResource, payload: Binary) -> Result<u32, Atom> {
     tone.0
         .decode(tone::S16le(payload.as_slice()))
         .map_err(decoding_error)
+}
+
+#[rustler::nif(name = "video_black?", schedule = "DirtyCpu")]
+fn video_black(frame: Binary, width: u32, height: u32) -> bool {
+    picture::is_black(frame.as_slice(), width, height)
 }
 
 rustler::init!("Elixir.StreamDoctor.Native");
