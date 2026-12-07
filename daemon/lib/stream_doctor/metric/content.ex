@@ -1,5 +1,6 @@
 defmodule StreamDoctor.Metric.Content do
-  @silent_rms 32_768 / 1000
+  @silence_dbfs -60
+  @silent_rms 32_768 * 10 ** (@silence_dbfs / 20)
   @min_silence_ms 200
   @max_samples 50
   @evidence 10
@@ -7,7 +8,7 @@ defmodule StreamDoctor.Metric.Content do
   @moduledoc """
   Measures how long the picture was black and the audio silent.
   A picture is black when its marker bar is gone and 98% of it has a luma of 32 or less.
-  Audio is silent below -60 dBFS for at least #{@min_silence_ms} ms.
+  Audio is silent below #{@silence_dbfs} dBFS for at least #{@min_silence_ms} ms.
 
   `status` is `:waiting` until the first frame or audio is decoded, `:measured` from then on.
   Each fault reports:
@@ -57,7 +58,7 @@ defmodule StreamDoctor.Metric.Content do
     }
   end
 
-  @doc "Whether s16le samples are below -60 dBFS."
+  @doc "Whether s16le samples are below #{@silence_dbfs} dBFS."
   @spec silent?(binary()) :: boolean()
   def silent?(pcm) do
     power = for <<sample::signed-little-16 <- pcm>>, reduce: 0, do: (sum -> sum + sample * sample)
