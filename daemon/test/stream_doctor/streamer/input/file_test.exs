@@ -1,8 +1,8 @@
-defmodule StreamDoctor.SenderPipeline.Ingest.FileTest do
+defmodule StreamDoctor.Streamer.Input.FileTest do
   use ExUnit.Case, async: true
 
   alias Membrane.{AAC, H264}
-  alias StreamDoctor.SenderPipeline.Ingest.File
+  alias StreamDoctor.Streamer.Input.File
 
   test "an audio and a video track each become a builder of their kind" do
     assert %{video: _video, audio: _audio} = File.tracks([{1, %H264{}}, {2, %AAC{}}])

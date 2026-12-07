@@ -1,11 +1,11 @@
-defmodule StreamDoctor.OptionsParser.Publisher do
+defmodule StreamDoctor.OptionsParser.Input do
   @moduledoc """
-  Turns the `input` field of a streamer request into what the sender pipeline needs to build
-  its ingest, rejecting anything it cannot honour before the pipeline starts.
+  Turns the `input` field of a streamer request into what the streamer pipeline needs to build
+  its input, rejecting anything it cannot honour before the pipeline starts.
   """
 
   alias StreamDoctor.OptionsParser.Options
-  alias StreamDoctor.OptionsParser.Publisher.Synthetic
+  alias StreamDoctor.OptionsParser.Input.Synthetic
 
   @type t :: {:file, String.t()} | {:synthetic, Synthetic.t()}
 

@@ -92,7 +92,7 @@ To get a standalone executable like the precompiled ones, see
 ## Getting started
 
 Tests are written the same way you already write browser tests. A session
-groups a publisher and any number of viewers, the publisher streams marked
+groups a streamer and any number of viewers, the streamer sends marked
 media into your infrastructure, and each viewer collects metrics from the
 playback URL your product exposes:
 
@@ -100,9 +100,9 @@ playback URL your product exposes:
 import * as stream_doc from "stream-doctor";
 
 const session = await stream_doc.session(); // spawns the bundled daemon on a free port
-const viewer = await session.watch(hlsUrl); // returns at once, then waits for the playlist
+const viewer = await session.addViewer(hlsUrl); // returns at once, then waits for the playlist
 
-const streamer = session.publish(rtmpUrl, { synthetic: {} }); // or { file: "clip.mp4" }
+const streamer = session.startStreamer(rtmpUrl, { synthetic: {} }); // or { file: "clip.mp4" }
 await streamer.waitUntilLive();
 // ... let it measure ...
 const metrics = await viewer.stop();
@@ -118,7 +118,7 @@ expect(metrics.frames.video.duplicated.count).toBe(0);
 expect(metrics.frames.audio.missing.count).toBe(0);
 ```
 
-Watching before publishing is what lets `time_to_first_frame` be measured: the
+Adding the viewer before starting the streamer is what lets `time_to_first_frame` be measured: the
 moment a segment becomes available leaves no trace to read afterwards, so a
 viewer that joins a stream already running reports `missed_first_frame` instead of a number.
 
@@ -126,7 +126,7 @@ The stream carries markers in both audio and video that identify each moment
 of the source. Because a viewer can recover the original position from what
 it receives, it can measure exactly what the pipeline did to the stream.
 
-A synthetic source needs no media of your own: the daemon generates both tracks
+A synthetic input needs no media of your own: the daemon generates both tracks
 and marks them. `{ synthetic: {} }` gives 640x360 at 30 fps, 48 kHz mono AAC,
 and a stream that never ends.
 

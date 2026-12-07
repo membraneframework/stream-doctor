@@ -142,10 +142,10 @@ test("session spawns the binary on the requested port and stops it on close", as
   await assert.rejects(s.status(), /cannot reach/);
 });
 
-test("publish posts the input and waitUntilLive polls until frames flow", async () => {
+test("startStreamer posts the input and waitUntilLive polls until frames flow", async () => {
   requests = [];
   const s = await session({ daemonUrl: url });
-  const streamer = s.publish("rtmp://host/app/key", { file: "clip.mp4" });
+  const streamer = s.startStreamer("rtmp://host/app/key", { file: "clip.mp4" });
   const live = await streamer.waitUntilLive({ intervalMs: 1 });
   assert.equal(live.live, true);
   assert.deepEqual(requests[1], {
@@ -157,10 +157,10 @@ test("publish posts the input and waitUntilLive polls until frames flow", async 
   assert.deepEqual(await streamer.stop(), { status: "stopped" });
 });
 
-test("publish sends a synthetic source as an object", async () => {
+test("startStreamer sends a synthetic input as an object", async () => {
   requests = [];
   const s = await session({ daemonUrl: url });
-  s.publish("rtmp://host/app/key", { synthetic: { video: { width: 320, fps: 10 } } });
+  s.startStreamer("rtmp://host/app/key", { synthetic: { video: { width: 320, fps: 10 } } });
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.deepEqual(requests[1], {
     method: "POST",
@@ -175,13 +175,13 @@ test("publish sends a synthetic source as an object", async () => {
 test("waitUntilLive reports a streamer that failed before going live", async () => {
   const s = await session({ daemonUrl: url });
   routes["GET /streamer"] = () => ({ status: "failed", live: false, error: "boom" });
-  const streamer = s.publish("rtmp://host/app/key", { file: "clip.mp4" });
+  const streamer = s.startStreamer("rtmp://host/app/key", { file: "clip.mp4" });
   await assert.rejects(streamer.waitUntilLive({ intervalMs: 1 }), /streamer failed.*: boom/);
 });
 
-test("watch creates a viewer whose metrics and stop go through the API", async () => {
+test("addViewer creates a viewer whose metrics and stop go through the API", async () => {
   const s = await session({ daemonUrl: url });
-  const viewer = await s.watch("http://cdn/index.m3u8");
+  const viewer = await s.addViewer("http://cdn/index.m3u8");
   assert.equal(viewer.id, "v1");
   assert.deepEqual(await viewer.metrics(), {
     av_drift: { drift_ms: 12 },
@@ -202,7 +202,7 @@ test("watch creates a viewer whose metrics and stop go through the API", async (
 
 test("a viewer reports what the playlist declares about the stream", async () => {
   const s = await session({ daemonUrl: url });
-  const viewer = await s.watch("http://cdn/index.m3u8");
+  const viewer = await s.addViewer("http://cdn/index.m3u8");
   const { playlist } = await viewer.status();
 
   assert.equal(playlist?.error, null);

@@ -1,4 +1,4 @@
-defmodule StreamDoctor.SenderPipeline.Ingest.SyntheticTest do
+defmodule StreamDoctor.Streamer.Input.SyntheticTest do
   use ExUnit.Case, async: true
 
   import Membrane.ChildrenSpec
@@ -6,15 +6,15 @@ defmodule StreamDoctor.SenderPipeline.Ingest.SyntheticTest do
 
   alias Membrane.RawAudio
   alias Membrane.Testing
-  alias StreamDoctor.OptionsParser.Publisher
+  alias StreamDoctor.OptionsParser.Input
   alias StreamDoctor.Probe.Audio.Tone
-  alias StreamDoctor.SenderPipeline.Ingest.Synthetic
+  alias StreamDoctor.Streamer.Input.Synthetic
 
   @sample_rate 48_000
   @frames_per_buffer 1024
 
   defp audio_track(settings) do
-    {:ok, {:synthetic, config}} = Publisher.parse(%{"synthetic" => settings})
+    {:ok, {:synthetic, config}} = Input.parse(%{"synthetic" => settings})
     config |> Synthetic.tracks() |> Map.fetch!(:audio)
   end
 

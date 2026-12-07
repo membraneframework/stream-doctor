@@ -7,7 +7,7 @@ defmodule StreamDoctor.Metric.ContentTest do
   alias Membrane.{AAC, Buffer, H264, RawAudio, RawVideo, Testing}
   alias StreamDoctor.{BufferTap, Collector, Metric}
   alias StreamDoctor.Probe.Video.Bar
-  alias StreamDoctor.SenderPipeline.Ingest.Synthetic.VideoSource
+  alias StreamDoctor.Streamer.Input.Synthetic.VideoSource
 
   defp sine(ms, sample_rate) do
     for n <- 1..div(ms * sample_rate, 1000), into: <<>> do

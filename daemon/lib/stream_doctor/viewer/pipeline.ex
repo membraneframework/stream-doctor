@@ -1,4 +1,4 @@
-defmodule StreamDoctor.ReceiverPipeline do
+defmodule StreamDoctor.Viewer.Pipeline do
   @moduledoc """
   Reads HLS playlist and decodes markers.
 
