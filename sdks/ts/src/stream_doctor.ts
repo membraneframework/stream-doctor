@@ -111,7 +111,7 @@ export interface Desync {
 
 /** Time from the streamer starting to the first segment appearing; needs `addViewer()` before `startStreamer()`. */
 export interface TimeToFirstFrame {
-  status: "waiting" | "measured" | "missed_first_frame" | "no_streamer";
+  status: "waiting_for_the_first_frame" | "measured" | "missed_first_frame" | "no_streamer";
   value_ms: number | null;
 }
 
