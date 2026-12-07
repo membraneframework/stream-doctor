@@ -19,12 +19,12 @@ let viewer: Viewer | undefined;
 
 try {
   console.log(`Publishing ${file} to ${RTMP_URL}...`);
-  streamer = doctor.publish(RTMP_URL, { file });
+  streamer = doctor.startStreamer(RTMP_URL, { file });
   await streamer.waitUntilLive();
   console.log("Stream is live.");
 
   console.log(`Watching ${HLS_URL}...`);
-  viewer = await doctor.watch(HLS_URL);
+  viewer = await doctor.addViewer(HLS_URL);
 
   let drift = null;
   for (let i = 0; i < SAMPLES; i++) {

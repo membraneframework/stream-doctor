@@ -100,9 +100,9 @@ playback URL your product exposes:
 import * as stream_doc from "stream-doctor";
 
 const session = await stream_doc.session(); // spawns the bundled daemon on a free port
-const viewer = await session.watch(hlsUrl); // returns at once, then waits for the playlist
+const viewer = await session.addViewer(hlsUrl); // returns at once, then waits for the playlist
 
-const streamer = session.publish(rtmpUrl, { synthetic: {} }); // or { file: "clip.mp4" }
+const streamer = session.startStreamer(rtmpUrl, { synthetic: {} }); // or { file: "clip.mp4" }
 await streamer.waitUntilLive();
 // ... let it measure ...
 const metrics = await viewer.stop();
@@ -118,7 +118,7 @@ expect(metrics.frames.video.duplicated.count).toBe(0);
 expect(metrics.frames.audio.missing.count).toBe(0);
 ```
 
-Watching before publishing is what lets `time_to_first_frame` be measured: the
+Adding the viewer before starting the streamer is what lets `time_to_first_frame` be measured: the
 moment a segment becomes available leaves no trace to read afterwards, so a
 viewer that joins a stream already running reports `missed_first_frame` instead of a number.
 
