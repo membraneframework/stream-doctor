@@ -73,10 +73,8 @@ defmodule StreamDoctor.MetricTest do
     end
 
     test "waits until both tracks are decoded" do
-      waiting = %{min: nil, median: nil, max: nil}
-
-      assert %{status: :waiting, audio_ahead_ms: ^waiting} = desync(video_recv(0..50))
-      assert %{status: :waiting, audio_ahead_ms: ^waiting} = desync(audio_recv(0..50))
+      assert %{status: :waiting, audio_ahead_ms: nil} = desync(video_recv(0..50))
+      assert %{status: :waiting, audio_ahead_ms: nil} = desync(audio_recv(0..50))
 
       assert %{status: :waiting, recent_samples_ms: []} =
                desync(audio_recv(0..50) ++ video_recv(0..50))
@@ -562,7 +560,7 @@ defmodule StreamDoctor.MetricTest do
 
       assert latency(events) == %{
                status: :waiting,
-               latency_ms: %{min: nil, median: nil, max: nil},
+               latency_ms: nil,
                recent_samples_ms: []
              }
     end
@@ -605,7 +603,7 @@ defmodule StreamDoctor.MetricTest do
                failed: 0,
                timeouts: 0,
                http_statuses: %{},
-               response_ms: %{min: nil, max: nil, median: nil},
+               response_ms: nil,
                recent_samples_ms: []
              }
     end
@@ -673,7 +671,7 @@ defmodule StreamDoctor.MetricTest do
                status: :waiting,
                target_duration_ms: nil,
                current_age_ms: nil,
-               age_ms: %{min: nil, max: nil, median: nil},
+               age_ms: nil,
                stale: 0,
                recent_samples_ms: []
              }

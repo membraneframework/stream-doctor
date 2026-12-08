@@ -35,14 +35,9 @@ defmodule StreamDoctor.Metric.Distribution do
     %{distribution | counts: counts, n: distribution.n - 1}
   end
 
-  @doc "Each of the three is nil when there are no samples."
-  @spec summary(t()) :: %{
-          min: integer() | nil,
-          max: integer() | nil,
-          median: integer() | nil
-        }
+  @spec summary(t()) :: %{min: integer(), max: integer(), median: integer()} | nil
   def summary(%__MODULE__{n: 0}) do
-    %{min: nil, max: nil, median: nil}
+    nil
   end
 
   def summary(%__MODULE__{} = distribution) do

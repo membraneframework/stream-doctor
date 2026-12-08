@@ -84,6 +84,13 @@ export interface ResolvedSyntheticInput {
 export type StreamerInput =
   { file: string; synthetic?: never } | { file?: never; synthetic: SyntheticInput };
 
+/** Over all samples, in milliseconds. */
+export interface Distribution {
+  min: number;
+  median: number;
+  max: number;
+}
+
 /** Whether the ingest accepted the RTMP publish, and how long after the streamer started. */
 export interface RtmpPublish {
   status: "waiting" | "measured";
@@ -105,7 +112,7 @@ export interface StreamerStatus {
 export interface Desync {
   status: "waiting" | "measured";
   video_frame_duration_ms: number | null;
-  audio_ahead_ms: { min: number | null; median: number | null; max: number | null };
+  audio_ahead_ms: Distribution | null;
   recent_samples_ms: number[];
 }
 
@@ -152,7 +159,7 @@ export interface FrameSequence {
 /** How long a frame takes to become downloadable. */
 export interface AvailabilityLatency {
   status: "waiting" | "measured";
-  latency_ms: { min: number | null; median: number | null; max: number | null };
+  latency_ms: Distribution | null;
   recent_samples_ms: number[];
 }
 
@@ -163,7 +170,7 @@ export interface PlaylistRequests {
   failed: number;
   timeouts: number;
   http_statuses: Record<string, number>;
-  response_ms: { min: number | null; max: number | null; median: number | null };
+  response_ms: Distribution | null;
   recent_samples_ms: number[];
 }
 
@@ -172,7 +179,7 @@ export interface PlaylistAge {
   status: "waiting" | "measured";
   target_duration_ms: number | null;
   current_age_ms: number | null;
-  age_ms: { min: number | null; max: number | null; median: number | null };
+  age_ms: Distribution | null;
   stale: number;
   recent_samples_ms: number[];
 }

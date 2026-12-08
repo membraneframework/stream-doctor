@@ -5,8 +5,8 @@ defmodule StreamDoctor.Metric.DistributionTest do
 
   defp of(values), do: Enum.reduce(values, Distribution.new(), &Distribution.add(&2, &1))
 
-  test "an empty distribution summarises to nils" do
-    assert Distribution.summary(Distribution.new()) == %{min: nil, max: nil, median: nil}
+  test "an empty distribution has no summary" do
+    assert Distribution.summary(Distribution.new()) == nil
   end
 
   test "the median is the upper one, as Enum.at(sorted, div(n, 2)) picks it" do
