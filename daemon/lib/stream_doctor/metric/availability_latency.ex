@@ -26,7 +26,6 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
   def new(_opts) do
     %{
       latencies: Distribution.new(),
-      taken: %{},
       samples: [],
       sent: %{},
       chunks: %{},
@@ -65,7 +64,6 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
       state
       | listed: state.listed |> Map.put(segment, at) |> Map.filter(&(elem(&1, 0) >= oldest)),
         last_sent: Map.filter(state.last_sent, &(elem(&1, 0) >= oldest)),
-        taken: Map.filter(state.taken, &(elem(&1, 0) >= oldest)),
         chunks: Map.filter(state.chunks, &(elem(&1, 1) >= oldest))
     }
     |> sample(segment)
@@ -92,15 +90,14 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
       samples = [{segment, ms} | List.keydelete(state.samples, segment, 0)]
 
       latencies =
-        case Map.fetch(state.taken, segment) do
-          {:ok, replaced} -> Distribution.remove(state.latencies, replaced)
-          :error -> state.latencies
+        case List.keyfind(state.samples, segment, 0) do
+          {^segment, replaced} -> Distribution.remove(state.latencies, replaced)
+          nil -> state.latencies
         end
 
       %{
         state
         | latencies: Distribution.add(latencies, ms),
-          taken: Map.put(state.taken, segment, ms),
           samples: Enum.take(samples, @evidence)
       }
     else
