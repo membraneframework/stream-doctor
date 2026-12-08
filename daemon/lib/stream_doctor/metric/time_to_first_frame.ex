@@ -5,7 +5,7 @@ defmodule StreamDoctor.Metric.TimeToFirstFrame do
 
   Returns a map with `status` and `value_ms`, the measurement in milliseconds.
   The `status` can be one of:
-  * `:waiting` - the streamer has started, but the first frame has not arrived yet
+  * `:waiting` - the first frame has not arrived yet
   * `:measured` - the first frame has arrived, and the time is measured
   * `:missed_first_frame` - the first frame has arrived, but it was older than the first frame sent by the streamer
   * `:no_streamer` - no streamer has started
