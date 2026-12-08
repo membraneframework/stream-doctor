@@ -9,6 +9,14 @@ defmodule StreamDoctor.Metric.DistributionTest do
     assert Distribution.summary(Distribution.new()) == nil
   end
 
+  test "an empty distribution can summarise to nils" do
+    assert Distribution.summary_with_nils(Distribution.new()) == %{
+             min: nil,
+             max: nil,
+             median: nil
+           }
+  end
+
   test "the median is the upper one, as Enum.at(sorted, div(n, 2)) picks it" do
     for values <- [[7], [3, 1], [5, 1, 3], [4, 1, 3, 2], [-110, -126, -110, -114, -110, -114]] do
       sorted = Enum.sort(values)

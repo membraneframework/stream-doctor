@@ -47,6 +47,20 @@ defmodule StreamDoctor.Metric.Distribution do
     %{min: min, max: max, median: median(sorted, div(distribution.n, 2))}
   end
 
+  @doc "Like `summary/1`, but an empty distribution has each field `nil`."
+  @spec summary_with_nils(t()) :: %{
+          min: integer() | nil,
+          max: integer() | nil,
+          median: integer() | nil
+        }
+  def summary_with_nils(%__MODULE__{n: 0}) do
+    %{min: nil, max: nil, median: nil}
+  end
+
+  def summary_with_nils(%__MODULE__{} = distribution) do
+    summary(distribution)
+  end
+
   defp median(sorted, index) do
     Enum.reduce_while(sorted, 0, fn {value, count}, before ->
       if before + count > index, do: {:halt, value}, else: {:cont, before + count}

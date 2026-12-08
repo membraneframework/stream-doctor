@@ -27,7 +27,6 @@ defmodule StreamDoctor.Metric.Content do
     seen_at: nil,
     ignored_below_ms: 0
   }
-  @no_durations %{min: nil, max: nil, median: nil}
 
   @impl true
   def name do
@@ -88,7 +87,7 @@ defmodule StreamDoctor.Metric.Content do
 
     %{
       duration_ms:
-        Map.put(Distribution.summary(fault.durations) || @no_durations, :total, fault.total_ms),
+        fault.durations |> Distribution.summary_with_nils() |> Map.put(:total, fault.total_ms),
       events: Enum.reverse(fault.events)
     }
   end
