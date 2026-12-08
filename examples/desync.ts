@@ -43,11 +43,15 @@ try {
     aheadMs !== null &&
     aheadMs.max < MAX_DESYNC_MS &&
     aheadMs.min > -MAX_DESYNC_MS;
-  console.log(
-    pass
-      ? `PASS: audio stays within ${MAX_DESYNC_MS} ms of video`
-      : `FAIL: audio strays over ${MAX_DESYNC_MS} ms from video`,
-  );
+  if (aheadMs === null) {
+    console.log("FAIL: desync was never measured");
+  } else {
+    console.log(
+      pass
+        ? `PASS: audio stays within ${MAX_DESYNC_MS} ms of video`
+        : `FAIL: audio strays over ${MAX_DESYNC_MS} ms from video`,
+    );
+  }
   process.exitCode = pass ? 0 : 1;
 } finally {
   await viewer?.stop();
