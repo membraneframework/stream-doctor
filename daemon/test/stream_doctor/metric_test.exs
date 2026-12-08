@@ -468,9 +468,9 @@ defmodule StreamDoctor.MetricTest do
       assert %{status: :missed_first_frame, value_ms: nil} = ttff([missed()])
     end
 
-    test "reports waiting_for_the_first_frame until a frame arrives" do
-      assert %{status: :waiting_for_the_first_frame, value_ms: nil} = ttff([])
-      assert %{status: :waiting_for_the_first_frame, value_ms: nil} = ttff([watching(1_500)])
+    test "reports waiting until a frame arrives" do
+      assert %{status: :waiting, value_ms: nil} = ttff([])
+      assert %{status: :waiting, value_ms: nil} = ttff([watching(1_500)])
     end
 
     test "a republished streamer is measured from its own start" do

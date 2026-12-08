@@ -84,6 +84,8 @@ export interface ResolvedSyntheticInput {
 export type StreamerInput =
   { file: string; synthetic?: never } | { file?: never; synthetic: SyntheticInput };
 
+export type MetricStatus = "waiting" | "measured";
+
 /** Over all samples, in milliseconds. */
 export interface Distribution {
   min: number;
@@ -93,7 +95,7 @@ export interface Distribution {
 
 /** Whether the ingest accepted the RTMP publish, and how long after the streamer started. */
 export interface RtmpPublish {
-  status: "waiting" | "measured";
+  status: MetricStatus;
   connection_status: "connecting" | "connected" | "failed" | "dropped";
   connect_ms: number | null;
 }
@@ -110,7 +112,7 @@ export interface StreamerStatus {
 
 /** How far audio runs ahead of video, as a viewer measures it; negative when it lags. */
 export interface Desync {
-  status: "waiting" | "measured";
+  status: MetricStatus;
   video_frame_duration_ms: number | null;
   audio_ahead_ms: Distribution | null;
   recent_samples_ms: number[];
@@ -118,7 +120,7 @@ export interface Desync {
 
 /** Time from the streamer starting to the first segment appearing; needs `addViewer()` before `startStreamer()`. */
 export interface TimeToFirstFrame {
-  status: "waiting_for_the_first_frame" | "measured" | "missed_first_frame" | "no_streamer";
+  status: MetricStatus | "missed_first_frame" | "no_streamer";
   value_ms: number | null;
 }
 
@@ -150,7 +152,7 @@ export interface FrameFaults {
 }
 
 export interface FrameSequence {
-  status: "waiting" | "measured";
+  status: MetricStatus;
   method: "markers";
   video: FrameFaults;
   audio: FrameFaults;
@@ -158,14 +160,14 @@ export interface FrameSequence {
 
 /** How long a frame takes to become downloadable. */
 export interface AvailabilityLatency {
-  status: "waiting" | "measured";
+  status: MetricStatus;
   latency_ms: Distribution | null;
   recent_samples_ms: number[];
 }
 
 /** How the media playlist reloads were answered, counted once the playlist lists a segment. */
 export interface PlaylistRequests {
-  status: "waiting" | "measured";
+  status: MetricStatus;
   requests: number;
   failed: number;
   timeouts: number;
@@ -176,7 +178,7 @@ export interface PlaylistRequests {
 
 /** How long the media playlist goes without a new segment; `stale` counts ages past 1.5 target durations. */
 export interface PlaylistAge {
-  status: "waiting" | "measured";
+  status: MetricStatus;
   target_duration_ms: number | null;
   current_age_ms: number | null;
   age_ms: Distribution | null;
@@ -202,7 +204,7 @@ export interface ContentFaults {
 
 /** A black picture, and audio below -60 dBFS for at least 200 ms. */
 export interface Content {
-  status: "waiting" | "measured";
+  status: MetricStatus;
   video: { black: ContentFaults };
   audio: { silence: ContentFaults };
 }

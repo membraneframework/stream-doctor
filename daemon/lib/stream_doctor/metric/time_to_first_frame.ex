@@ -5,7 +5,7 @@ defmodule StreamDoctor.Metric.TimeToFirstFrame do
 
   Returns a map with `status` and `value_ms`, the measurement in milliseconds.
   The `status` can be one of:
-  * `:waiting_for_the_first_frame` - the streamer has started, but the first frame has not arrived yet
+  * `:waiting` - the streamer has started, but the first frame has not arrived yet
   * `:measured` - the first frame has arrived, and the time is measured
   * `:missed_first_frame` - the first frame has arrived, but it was older than the first frame sent by the streamer
   * `:no_streamer` - no streamer has started
@@ -20,19 +20,19 @@ defmodule StreamDoctor.Metric.TimeToFirstFrame do
 
   @impl true
   def new(_opts) do
-    %{status: :waiting_for_the_first_frame, first_frame_sent_at: nil, first_frame_arrived_at: nil}
+    %{status: :waiting, first_frame_sent_at: nil, first_frame_arrived_at: nil}
   end
 
   @impl true
   def record({:streamer_started, {:watching, at}}, %{first_frame_arrived_at: nil} = state) do
-    %{state | status: :waiting_for_the_first_frame, first_frame_sent_at: at}
+    %{state | status: :waiting, first_frame_sent_at: at}
   end
 
   @impl true
   def record(
         {:streamer_started, :missed},
         %{
-          status: :waiting_for_the_first_frame,
+          status: :waiting,
           first_frame_sent_at: nil,
           first_frame_arrived_at: nil
         } = state
