@@ -2,7 +2,7 @@ import { session, type Streamer, type Viewer } from "stream-doctor";
 
 const RTMP_URL = "rtmp://127.0.0.1:1935/live/test";
 const HLS_URL = "http://127.0.0.1:8123/index.m3u8";
-const MAX_DRIFT_MS = 50;
+const MAX_DESYNC_MS = 50;
 const SAMPLES = 40;
 const SAMPLE_INTERVAL_MS = 1000;
 
@@ -26,22 +26,27 @@ try {
   console.log(`Watching ${HLS_URL}...`);
   viewer = await doctor.addViewer(HLS_URL);
 
-  let drift = null;
+  let aheadMs = null;
   for (let i = 0; i < SAMPLES; i++) {
     await sleep(SAMPLE_INTERVAL_MS);
-    drift = (await viewer.metrics()).desync?.audio_ahead_ms.median ?? null;
+    const desync = (await viewer.metrics()).desync;
+    aheadMs = desync?.audio_ahead_ms ?? null;
+    const latest = desync?.recent_samples_ms.at(-1);
     console.log(
-      drift === null
+      latest === undefined
         ? "Audio ahead of video: not measured yet"
-        : `Audio ahead of video: ${drift} ms`,
+        : `Audio ahead of video: ${latest} ms`,
     );
   }
 
-  const pass = drift !== null && Math.abs(drift) < MAX_DRIFT_MS;
+  const pass =
+    aheadMs !== null &&
+    aheadMs.max < MAX_DESYNC_MS &&
+    aheadMs.min > -MAX_DESYNC_MS;
   console.log(
     pass
-      ? `PASS: A/V drift is below ${MAX_DRIFT_MS} ms`
-      : `FAIL: A/V drift is above ${MAX_DRIFT_MS} ms`,
+      ? `PASS: audio stays within ${MAX_DESYNC_MS} ms of video`
+      : `FAIL: audio strays over ${MAX_DESYNC_MS} ms from video`,
   );
   process.exitCode = pass ? 0 : 1;
 } finally {

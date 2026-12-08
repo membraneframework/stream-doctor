@@ -110,7 +110,8 @@ const metrics = await viewer.stop();
 expect(metrics.desync.status).toBe("measured"); // any test runner's assertion
 expect(metrics.time_to_first_frame.status).toBe("measured");
 
-expect(Math.abs(metrics.desync.audio_ahead_ms.median)).toBeLessThan(50);
+expect(metrics.desync.audio_ahead_ms.max).toBeLessThan(50);
+expect(metrics.desync.audio_ahead_ms.min).toBeGreaterThan(-50);
 expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
 expect(metrics.frame_sequence.video.reordered.total_frame_count).toBe(0);
 expect(metrics.frame_sequence.video.missing.total_frame_count).toBe(0);
@@ -141,7 +142,7 @@ examples/working_infra.sh # a local RTMP -> HLS pipeline to measure against
 ```
 
 Then run a script like the one above against it, for example
-[`examples/av_drift.ts`](examples/av_drift.ts) with `node examples/av_drift.ts`.
+[`examples/desync.ts`](examples/desync.ts) with `node examples/desync.ts`.
 The example publishes an `.mp4` fixture, `test.mp4` in the current directory
 by default, or the path given as the first argument. The repository does not
 ship one, so bring any short file with both audio and video.
