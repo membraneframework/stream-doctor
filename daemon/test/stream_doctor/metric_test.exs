@@ -644,6 +644,12 @@ defmodule StreamDoctor.MetricTest do
              }
     end
 
+    test "reloads that all go unanswered are measured without a response time" do
+      events = [{:playlist_requested, :timeout, 5000}, {:playlist_requested, :unreachable, 1}]
+
+      assert %{status: :measured, requests: 2, response_ms: nil} = requests(events)
+    end
+
     test "response_ms covers every answer, the latest samples only the newest" do
       report = requests(Enum.map(1..60, &{:playlist_requested, 200, &1}))
 

@@ -172,6 +172,7 @@ export interface PlaylistRequests {
   failed: number;
   timeouts: number;
   http_statuses: Record<string, number>;
+  /** `null` until a reload is answered, even once `status` is `measured`. */
   response_ms: Distribution | null;
   recent_samples_ms: number[];
 }
