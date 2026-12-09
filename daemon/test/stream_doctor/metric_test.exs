@@ -337,9 +337,9 @@ defmodule StreamDoctor.MetricTest do
 
     test "nothing is reported before the first frame" do
       assert %{
-               reordered: %{total_frame_count: nil, max_depth: nil, events: []},
-               missing: %{total_frame_count: nil, max_in_a_row: nil, events: []},
-               duplicated: %{total_frame_count: nil, max_repeated: nil, events: []}
+               reordered: %{total_frame_count: nil, max_depth: nil, events: nil},
+               missing: %{total_frame_count: nil, max_in_a_row: nil, events: nil},
+               duplicated: %{total_frame_count: nil, max_repeated: nil, events: nil}
              } = video_order([])
 
       assert %{reordered: %{total_frame_count: nil}} = video_order([{:streamer_started, :missed}])
@@ -413,9 +413,9 @@ defmodule StreamDoctor.MetricTest do
 
     test "nothing is reported before the first symbol" do
       assert %{
-               reordered: %{total_frame_count: nil, max_depth: nil, events: []},
-               missing: %{total_frame_count: nil, max_in_a_row: nil, events: []},
-               duplicated: %{total_frame_count: nil, max_repeated: nil, events: []}
+               reordered: %{total_frame_count: nil, max_depth: nil, events: nil},
+               missing: %{total_frame_count: nil, max_in_a_row: nil, events: nil},
+               duplicated: %{total_frame_count: nil, max_repeated: nil, events: nil}
              } = symbol_order([])
     end
 
@@ -795,7 +795,7 @@ defmodule StreamDoctor.MetricTest do
     end
 
     test "each track is measured from its first frame or audio decoded" do
-      unseen = %{duration_ms: nil, events: []}
+      unseen = %{duration_ms: nil, events: nil}
       picture = {:video_picture_received, false, 0}
       samples = {:audio_samples_received, false, 0}
 

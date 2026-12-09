@@ -136,18 +136,22 @@ export interface FrameReordering {
   depth: number;
 }
 
-/** `null` counts until the track is decoded. */
+/** Every field is `null` until the track is decoded. */
 export interface FrameFaults {
   reordered: {
     total_frame_count: number | null;
     max_depth: number | null;
-    events: FrameReordering[];
+    events: FrameReordering[] | null;
   };
-  missing: { total_frame_count: number | null; max_in_a_row: number | null; events: FrameRun[] };
+  missing: {
+    total_frame_count: number | null;
+    max_in_a_row: number | null;
+    events: FrameRun[] | null;
+  };
   duplicated: {
     total_frame_count: number | null;
     max_repeated: number | null;
-    events: FrameRun[];
+    events: FrameRun[] | null;
   };
 }
 
@@ -199,8 +203,8 @@ export interface ContentFaults {
     median: number | null;
     total: number;
   } | null;
-  /** The newest ones, each with the pts it starts at. */
-  events: { start_ms: number; duration_ms: number }[];
+  /** The newest ones, each with the pts it starts at; `null` until the track is decoded. */
+  events: { start_ms: number; duration_ms: number }[] | null;
 }
 
 /** A black picture, and audio below -60 dBFS for at least 200 ms. */

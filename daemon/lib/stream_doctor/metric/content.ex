@@ -12,7 +12,7 @@ defmodule StreamDoctor.Metric.Content do
   `status` is `:waiting` until the first frame or audio is decoded, `:measured` from then on.
   Each fault reports:
     * `duration_ms` - `nil` until its track is decoded, then the `min`, `max`, `median` and `total` of all faults
-    * `events` - the #{@evidence} newest, each with its `start_ms` pts and `duration_ms`
+    * `events` - `nil` until its track is decoded, then the #{@evidence} newest, each with its `start_ms` pts and `duration_ms`
   """
 
   @behaviour StreamDoctor.Metric
@@ -79,7 +79,7 @@ defmodule StreamDoctor.Metric.Content do
   end
 
   defp report_fault(%{seen_at: nil}) do
-    %{duration_ms: nil, events: []}
+    %{duration_ms: nil, events: nil}
   end
 
   defp report_fault(fault) do

@@ -89,9 +89,9 @@ defmodule StreamDoctor.Metric.FrameSequence do
 
   defp track_report(%{previous: nil}) do
     %{
-      reordered: %{total_frame_count: nil, max_depth: nil, events: []},
-      missing: %{total_frame_count: nil, max_in_a_row: nil, events: []},
-      duplicated: %{total_frame_count: nil, max_repeated: nil, events: []}
+      reordered: %{total_frame_count: nil, max_depth: nil, events: nil},
+      missing: %{total_frame_count: nil, max_in_a_row: nil, events: nil},
+      duplicated: %{total_frame_count: nil, max_repeated: nil, events: nil}
     }
   end
 
