@@ -1,6 +1,6 @@
 defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSource do
   @moduledoc """
-  Generates I420 frames: the Membrane jellyfish swimming in pulses along curved lines over scrolling colour bars, turning around whenever it bounces off a frame edge.
+  Generates I420 frames: the Membrane jellyfish swimming over scrolling colour bars.
   """
 
   use Membrane.Source
@@ -29,16 +29,13 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSource do
   @logo_path Path.join(__DIR__, "membrane_logo.raw.gz")
   @external_resource @logo_path
   @logo_size 256
-  # The file holds one 256x256 plane saying how much of each pixel the jellyfish covers.
+  # The file holds one byte per pixel saying how much of it the jellyfish covers.
   @logo @logo_path |> File.read!() |> :zlib.gunzip()
-  # The jellyfish in the logo points 60 degrees up from the right, and screen angles grow downwards.
-  @logo_heading -:math.pi() / 3
-  @headings 64
+  @directions 64
   @black %{y: 16, u: 128, v: 128}
 
   @pulse_seconds 1.5
-  @drag 1.2
-  @veer :math.pi() / 3
+  @turn :math.pi() / 3
 
   @impl true
   def handle_init(_ctx, opts) do
@@ -62,7 +59,7 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSource do
       pulse: max(1, round(@pulse_seconds * num / den)),
       x: (opts.width - side) / 2,
       y: (opts.height - side) / 2,
-      heading: 0.5
+      direction: 0.5
     }
 
     {[], state}
@@ -109,8 +106,7 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSource do
 
   defp frame(state) do
     state = swim(state)
-    turn = (state.heading - @logo_heading) * @headings / (2 * :math.pi())
-    index = Integer.mod(round(turn), @headings)
+    index = Integer.mod(round(state.direction * @directions / (2 * :math.pi())), @directions)
     state = update_in(state, [:sprites, index], &(&1 || sprite(state.side, index)))
     offset = rem(state.frame * @scroll, state.format.width)
     x = even(round(state.x))
@@ -141,32 +137,22 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSource do
       :binary.copy(background, height - top - length(sprite))
   end
 
-  # Each pulse is a kick that drag slows down exponentially, and every other pulse veers the other way.
   defp swim(state) do
-    phase = rem(state.frame, state.pulse) / state.pulse
-    kick = @drag * :math.exp(-@drag * phase) / (1 - :math.exp(-@drag)) / state.pulse
-    veer = if rem(div(state.frame, state.pulse), 2) == 0, do: @veer, else: -@veer
-    heading = state.heading + veer * kick
-    step = 2 * state.side * kick
+    speed = 2 * (1 - rem(state.frame, state.pulse) / state.pulse) / state.pulse
+    turn = if rem(div(state.frame, state.pulse), 2) == 0, do: @turn, else: -@turn
+    direction = state.direction + turn * speed
+    x = state.x + 2 * state.side * speed * :math.cos(direction)
+    y = state.y + 2 * state.side * speed * :math.sin(direction)
+    max_x = state.format.width - state.side
+    max_y = state.format.height - state.side
+    direction = if x < 0 or x > max_x, do: :math.pi() - direction, else: direction
+    direction = if y < 0 or y > max_y, do: -direction, else: direction
 
-    {x, bounced_x?} =
-      reflect(state.x + step * :math.cos(heading), state.format.width - state.side)
-
-    {y, bounced_y?} =
-      reflect(state.y + step * :math.sin(heading), state.format.height - state.side)
-
-    heading = if bounced_x?, do: :math.pi() - heading, else: heading
-    heading = if bounced_y?, do: -heading, else: heading
-
-    %{state | x: x, y: y, heading: heading}
+    %{state | x: min(max(x, 0), max_x), y: min(max(y, 0), max_y), direction: direction}
   end
 
-  defp reflect(position, span) when position < 0, do: {min(-position, span), true}
-  defp reflect(position, span) when position > span, do: {max(2 * span - position, 0), true}
-  defp reflect(position, _span), do: {position, false}
-
   defp sprite(side, index) do
-    angle = 2 * :math.pi() * index / @headings
+    angle = 2 * :math.pi() * index / @directions
     chroma = spans(div(side, 2), angle)
     %{y: spans(side, angle), u: chroma, v: chroma}
   end
@@ -178,30 +164,19 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSource do
       inside? = fn column ->
         dx = (column + 0.5) * @logo_size / size - half
         dy = (row + 0.5) * @logo_size / size - half
-        covered?(half + dx * cos + dy * sin, half - dx * sin + dy * cos)
+        logo?(floor(half + dx * cos + dy * sin), floor(half - dx * sin + dy * cos))
       end
 
-      0..(size - 1)
-      |> Enum.chunk_by(inside?)
-      |> Enum.filter(&inside?.(hd(&1)))
-      |> Enum.map(&{hd(&1), length(&1)})
+      for [first | _] = run <- Enum.chunk_by(0..(size - 1), inside?), inside?.(first) do
+        {first, length(run)}
+      end
     end
   end
 
-  defp covered?(x, y) do
-    {left, top} = {floor(x - 0.5), floor(y - 0.5)}
-    upper = mix(coverage(left, top), coverage(left + 1, top), x - 0.5 - left)
-    lower = mix(coverage(left, top + 1), coverage(left + 1, top + 1), x - 0.5 - left)
-    mix(upper, lower, y - 0.5 - top) >= 128
+  defp logo?(x, y) do
+    x in 0..(@logo_size - 1) and y in 0..(@logo_size - 1) and
+      :binary.at(@logo, @logo_size * y + x) >= 128
   end
-
-  defp coverage(x, y) when x in 0..(@logo_size - 1)//1 and y in 0..(@logo_size - 1)//1 do
-    :binary.at(@logo, @logo_size * y + x)
-  end
-
-  defp coverage(_x, _y), do: 0
-
-  defp mix(from, to, share), do: from + (to - from) * share
 
   defp rotate(row, 0), do: row
 

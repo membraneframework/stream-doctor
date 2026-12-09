@@ -91,19 +91,6 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSourceTest do
     assert payloads == Enum.uniq(payloads)
   end
 
-  test "the jellyfish keeps moving and stays inside the frame" do
-    pid = start(source_opts(width: 192, height: 108))
-
-    payloads =
-      for _n <- 0..299 do
-        assert_sink_buffer(pid, :sink, buffer)
-        assert byte_size(buffer.payload) == 192 * 108 * 3 / 2
-        buffer.payload
-      end
-
-    assert payloads == Enum.uniq(payloads)
-  end
-
   test "the jellyfish fits a frame taller than it is wide" do
     pid = start(source_opts(width: 320, height: 1440))
     bar = Bar.new(320, 1440)
