@@ -11,7 +11,7 @@ defmodule StreamDoctor.Metric.PlaylistRequests do
     * `failed` - the reloads answered with anything but a 200, timeouts and connection errors included
     * `timeouts` - the reloads that got no answer in time
     * `http_statuses` - the number of answers per HTTP status
-    * `response_ms` - the `min`, `max` and `median` time of all answers, whatever their status, or `nil` before the first
+    * `response_ms` - the `min`, `max`, `median`, `avg` and `std_dev` time of all answers, whatever their status, or `nil` before the first
     * `recent_samples_ms` - the times of the #{@evidence} newest answers, oldest first
   """
 

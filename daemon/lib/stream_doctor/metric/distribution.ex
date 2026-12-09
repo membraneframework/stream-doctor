@@ -1,7 +1,7 @@
 defmodule StreamDoctor.Metric.Distribution do
   @moduledoc """
-  Smallest, largest and upper median of integer samples, kept as a count per value so that a
-  whole session's samples take as much memory as their distinct values.
+  Smallest, largest, upper median, mean and standard deviation of integer samples, kept as a
+  count per value so that a whole session's samples take as much memory as their distinct values.
   """
 
   @enforce_keys [:counts, :n]
@@ -35,7 +35,9 @@ defmodule StreamDoctor.Metric.Distribution do
     %{distribution | counts: counts, n: distribution.n - 1}
   end
 
-  @spec summary(t()) :: %{min: integer(), max: integer(), median: integer()} | nil
+  @spec summary(t()) ::
+          %{min: integer(), max: integer(), median: integer(), avg: float(), std_dev: float()}
+          | nil
   def summary(%__MODULE__{n: 0}) do
     nil
   end
@@ -44,17 +46,30 @@ defmodule StreamDoctor.Metric.Distribution do
     sorted = Enum.sort(distribution.counts)
     {min, _count} = List.first(sorted)
     {max, _count} = List.last(sorted)
-    %{min: min, max: max, median: median(sorted, div(distribution.n, 2))}
+    avg = Enum.sum_by(sorted, fn {value, count} -> value * count end) / distribution.n
+
+    variance =
+      Enum.sum_by(sorted, fn {value, count} -> count * (value - avg) ** 2 end) / distribution.n
+
+    %{
+      min: min,
+      max: max,
+      median: median(sorted, div(distribution.n, 2)),
+      avg: Float.round(avg, 1),
+      std_dev: Float.round(:math.sqrt(variance), 1)
+    }
   end
 
   @doc "Like `summary/1`, but an empty distribution has each field `nil`."
   @spec summary_with_nils(t()) :: %{
           min: integer() | nil,
           max: integer() | nil,
-          median: integer() | nil
+          median: integer() | nil,
+          avg: float() | nil,
+          std_dev: float() | nil
         }
   def summary_with_nils(%__MODULE__{n: 0}) do
-    %{min: nil, max: nil, median: nil}
+    %{min: nil, max: nil, median: nil, avg: nil, std_dev: nil}
   end
 
   def summary_with_nils(%__MODULE__{} = distribution) do

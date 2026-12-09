@@ -13,7 +13,9 @@ defmodule StreamDoctor.Metric.DistributionTest do
     assert Distribution.summary_with_nils(Distribution.new()) == %{
              min: nil,
              max: nil,
-             median: nil
+             median: nil,
+             avg: nil,
+             std_dev: nil
            }
   end
 
@@ -21,7 +23,7 @@ defmodule StreamDoctor.Metric.DistributionTest do
     for values <- [[7], [3, 1], [5, 1, 3], [4, 1, 3, 2], [-110, -126, -110, -114, -110, -114]] do
       sorted = Enum.sort(values)
 
-      assert Distribution.summary(of(values)) == %{
+      assert values |> of() |> Distribution.summary() |> Map.take([:min, :max, :median]) == %{
                min: List.first(sorted),
                max: List.last(sorted),
                median: Enum.at(sorted, div(length(sorted), 2))
@@ -32,7 +34,18 @@ defmodule StreamDoctor.Metric.DistributionTest do
   test "removing a sample takes back only one of its repeats" do
     distribution = [10, 20, 20, 30] |> of() |> Distribution.remove(20) |> Distribution.remove(30)
 
-    assert Distribution.summary(distribution) == %{min: 10, max: 20, median: 20}
+    assert Distribution.summary(distribution) == %{
+             min: 10,
+             max: 20,
+             median: 20,
+             avg: 15.0,
+             std_dev: 5.0
+           }
+  end
+
+  test "avg and std_dev are of the whole population, to one decimal" do
+    assert %{avg: 5.0, std_dev: 2.0} = Distribution.summary(of([2, 4, 4, 4, 5, 5, 7, 9]))
+    assert %{avg: 1.7, std_dev: 0.5} = Distribution.summary(of([1, 2, 2]))
   end
 
   test "removing every sample leaves an empty distribution" do

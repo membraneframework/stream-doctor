@@ -9,7 +9,7 @@ defmodule StreamDoctor.Metric.PlaylistAge do
     * `status` - `:waiting` until a second segment appears, `:measured` from then on
     * `target_duration_ms` - the `EXT-X-TARGETDURATION` of the newest playlist read
     * `current_age_ms` - how long ago the newest segment appeared, as of the last reload
-    * `age_ms` - the `min`, `max` and `median` age at which every segment appeared
+    * `age_ms` - the `min`, `max`, `median`, `avg` and `std_dev` age at which every segment appeared
     * `stale` - how many times the age went past one and a half target durations
     * `recent_samples_ms` - the ages at which the #{@evidence} newest segments appeared, oldest first
   """

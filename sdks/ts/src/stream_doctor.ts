@@ -91,6 +91,10 @@ export interface Distribution {
   min: number;
   median: number;
   max: number;
+  /** Rounded to one decimal, as is `std_dev`. */
+  avg: number;
+  /** Of the whole population of samples. */
+  std_dev: number;
 }
 
 /** Whether the ingest accepted the RTMP publish, and how long after the streamer started. */
@@ -195,13 +199,15 @@ export interface PlaylistAge {
 /** How long faults of one kind lasted, in milliseconds. */
 export interface ContentFaults {
   /**
-   * `min`, `max`, `median` and `total` of all faults;
+   * `min`, `max`, `median`, `avg`, `std_dev` and `total` of all faults;
    * `null` until the track is decoded.
    */
   duration_ms: {
     min: number | null;
     max: number | null;
     median: number | null;
+    avg: number | null;
+    std_dev: number | null;
     total: number;
   } | null;
   /** The newest ones, each with the pts it starts at; `null` until the track is decoded. */

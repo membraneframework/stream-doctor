@@ -522,7 +522,7 @@ defmodule StreamDoctor.MetricTest do
 
       measured = %{
         status: :measured,
-        latency_ms: %{min: 500, median: 500, max: 500},
+        latency_ms: %{min: 500, median: 500, max: 500, avg: 500.0, std_dev: 0.0},
         recent_samples_ms: [500]
       }
 
@@ -587,7 +587,7 @@ defmodule StreamDoctor.MetricTest do
       report = latency(segments)
 
       assert report.recent_samples_ms == Enum.to_list(51..60)
-      assert report.latency_ms == %{min: 1, median: 31, max: 60}
+      assert report.latency_ms == %{min: 1, median: 31, max: 60, avg: 30.5, std_dev: 17.3}
     end
   end
 
@@ -621,7 +621,7 @@ defmodule StreamDoctor.MetricTest do
                failed: 1,
                timeouts: 0,
                http_statuses: %{200 => 2, 404 => 1},
-               response_ms: %{min: 10, max: 30, median: 20},
+               response_ms: %{min: 10, max: 30, median: 20, avg: 20.0, std_dev: 8.2},
                recent_samples_ms: [10, 30, 20]
              }
     end
@@ -639,7 +639,7 @@ defmodule StreamDoctor.MetricTest do
                failed: 2,
                timeouts: 1,
                http_statuses: %{200 => 1},
-               response_ms: %{min: 10, max: 10, median: 10},
+               response_ms: %{min: 10, max: 10, median: 10, avg: 10.0, std_dev: 0.0},
                recent_samples_ms: [10]
              }
     end
@@ -655,7 +655,7 @@ defmodule StreamDoctor.MetricTest do
 
       assert report.requests == 60
       assert report.recent_samples_ms == Enum.to_list(51..60)
-      assert report.response_ms == %{min: 1, max: 60, median: 31}
+      assert report.response_ms == %{min: 1, max: 60, median: 31, avg: 30.5, std_dev: 17.3}
     end
 
     test "the report encodes to JSON" do
@@ -690,7 +690,7 @@ defmodule StreamDoctor.MetricTest do
                status: :measured,
                target_duration_ms: 2000,
                current_age_ms: 900,
-               age_ms: %{min: 2100, max: 2100, median: 2100},
+               age_ms: %{min: 2100, max: 2100, median: 2100, avg: 2100.0, std_dev: 0.0},
                stale: 0,
                recent_samples_ms: [2100]
              }
@@ -732,7 +732,7 @@ defmodule StreamDoctor.MetricTest do
       events = Enum.map(0..20, &read(&1 * &1, {&1, 2000}))
 
       assert age(events).recent_samples_ms == Enum.map(11..20, &(2 * &1 - 1))
-      assert age(events).age_ms == %{min: 1, max: 39, median: 21}
+      assert age(events).age_ms == %{min: 1, max: 39, median: 21, avg: 20.0, std_dev: 11.5}
     end
   end
 
@@ -771,7 +771,10 @@ defmodule StreamDoctor.MetricTest do
   end
 
   describe "Content" do
-    @no_faults %{duration_ms: %{min: nil, max: nil, median: nil, total: 0}, events: []}
+    @no_faults %{
+      duration_ms: %{min: nil, max: nil, median: nil, avg: nil, std_dev: nil, total: 0},
+      events: []
+    }
 
     defp content(events), do: Metric.Content.report(run(Metric.Content, [], events))
 
@@ -816,7 +819,7 @@ defmodule StreamDoctor.MetricTest do
       blacks = [false, true, true, false, true, true]
 
       assert pictures(blacks) == %{
-               duration_ms: %{min: 40, max: 80, median: 80, total: 120},
+               duration_ms: %{min: 40, max: 80, median: 80, avg: 60.0, std_dev: 20.0, total: 120},
                events: [%{start_ms: 40, duration_ms: 80}, %{start_ms: 160, duration_ms: 40}]
              }
     end
@@ -839,7 +842,14 @@ defmodule StreamDoctor.MetricTest do
         end
 
       assert content(events).video.black == %{
-               duration_ms: %{min: 60_040, max: 60_040, median: 60_040, total: 60_040},
+               duration_ms: %{
+                 min: 60_040,
+                 max: 60_040,
+                 median: 60_040,
+                 avg: 60_040.0,
+                 std_dev: 0.0,
+                 total: 60_040
+               },
                events: [%{start_ms: 40, duration_ms: 60_040}]
              }
     end
@@ -854,7 +864,7 @@ defmodule StreamDoctor.MetricTest do
         end
 
       assert content(events).video.black == %{
-               duration_ms: %{min: 80, max: 80, median: 80, total: 80},
+               duration_ms: %{min: 80, max: 80, median: 80, avg: 80.0, std_dev: 0.0, total: 80},
                events: [%{start_ms: 280, duration_ms: 80}]
              }
     end
@@ -863,7 +873,14 @@ defmodule StreamDoctor.MetricTest do
       assert sounds(List.duplicate(-33, 50)) == @no_faults
 
       assert sounds(List.duplicate(32, 50)) == %{
-               duration_ms: %{min: 980, max: 980, median: 980, total: 980},
+               duration_ms: %{
+                 min: 980,
+                 max: 980,
+                 median: 980,
+                 avg: 980.0,
+                 std_dev: 0.0,
+                 total: 980
+               },
                events: [%{start_ms: 0, duration_ms: 980}]
              }
     end
@@ -872,7 +889,14 @@ defmodule StreamDoctor.MetricTest do
       amplitudes = [3000] ++ List.duplicate(0, 20) ++ [3000] ++ List.duplicate(0, 11)
 
       assert sounds(amplitudes) == %{
-               duration_ms: %{min: 200, max: 400, median: 400, total: 600},
+               duration_ms: %{
+                 min: 200,
+                 max: 400,
+                 median: 400,
+                 avg: 300.0,
+                 std_dev: 100.0,
+                 total: 600
+               },
                events: [%{start_ms: 20, duration_ms: 400}, %{start_ms: 440, duration_ms: 200}]
              }
     end
