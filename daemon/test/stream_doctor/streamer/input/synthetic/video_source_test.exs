@@ -91,7 +91,14 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSourceTest do
     assert payloads == Enum.uniq(payloads)
   end
 
-  test "the bouncing square fits a frame taller than it is wide" do
+  test "the clock starts with a white margin in the top left corner" do
+    pid = start(source_opts())
+
+    assert_sink_buffer(pid, :sink, buffer)
+    assert <<235, _rest::binary>> = buffer.payload
+  end
+
+  test "the jellyfish fits a frame taller than it is wide" do
     pid = start(source_opts(width: 320, height: 1440))
     bar = Bar.new(320, 1440)
 
@@ -111,7 +118,7 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSourceTest do
     end
   end
 
-  test "a frame as wide as the square leaves it nowhere to bounce" do
+  test "a frame as wide as the jellyfish leaves it nowhere to swim" do
     spec =
       child(:source, struct!(VideoSource, source_opts(width: 2, height: 2)))
       |> child(:sink, Testing.Sink)
