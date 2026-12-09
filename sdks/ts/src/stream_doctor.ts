@@ -139,6 +139,7 @@ export interface FrameReordering {
 /** Every field is `null` until the track is decoded. */
 export interface FrameFaults {
   reordered: {
+    /** Frames that arrived lower than the one before them. */
     total_frame_count: number | null;
     max_depth: number | null;
     events: FrameReordering[] | null;
