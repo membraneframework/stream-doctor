@@ -91,6 +91,13 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSourceTest do
     assert payloads == Enum.uniq(payloads)
   end
 
+  test "the clock starts with a white margin in the top left corner" do
+    pid = start(source_opts())
+
+    assert_sink_buffer(pid, :sink, buffer)
+    assert <<235, _rest::binary>> = buffer.payload
+  end
+
   test "the jellyfish fits a frame taller than it is wide" do
     pid = start(source_opts(width: 320, height: 1440))
     bar = Bar.new(320, 1440)

@@ -1,6 +1,6 @@
 defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSource do
   @moduledoc """
-  Generates I420 frames: the Membrane jellyfish swimming over scrolling colour bars.
+  Generates I420 frames: the Membrane jellyfish bouncing off the edges over scrolling colour bars, with a clock showing the stream time.
   """
 
   use Membrane.Source
@@ -25,6 +25,7 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSource do
     {41, 240, 110}
   ]
   @scroll 4
+  @pulse Membrane.Time.milliseconds(1500)
 
   @logo_path Path.join(__DIR__, "membrane_logo.raw.gz")
   @external_resource @logo_path
@@ -33,9 +34,23 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSource do
   @logo @logo_path |> File.read!() |> :zlib.gunzip()
   @directions 64
   @black %{y: 16, u: 128, v: 128}
+  @white %{y: 235, u: 128, v: 128}
 
-  @pulse_seconds 1.5
-  @turn :math.pi() / 3
+  @clock_rows 7
+  @font %{
+    ?0 => ~w(000 111 101 101 101 111 000)c,
+    ?1 => ~w(000 010 110 010 010 111 000)c,
+    ?2 => ~w(000 111 001 111 100 111 000)c,
+    ?3 => ~w(000 111 001 111 001 111 000)c,
+    ?4 => ~w(000 101 101 111 001 001 000)c,
+    ?5 => ~w(000 111 100 111 001 111 000)c,
+    ?6 => ~w(000 111 100 111 101 111 000)c,
+    ?7 => ~w(000 111 001 001 001 001 000)c,
+    ?8 => ~w(000 111 101 111 101 111 000)c,
+    ?9 => ~w(000 111 101 111 001 111 000)c,
+    ?: => ~w(000 000 010 000 010 000 000)c,
+    ?. => ~w(000 000 000 000 000 010 000)c
+  }
 
   @impl true
   def handle_init(_ctx, opts) do
@@ -55,11 +70,8 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSource do
       frames: frames(opts.duration, num, den),
       rows: rows(opts.width),
       side: side,
-      sprites: %{},
-      pulse: max(1, round(@pulse_seconds * num / den)),
-      x: (opts.width - side) / 2,
-      y: (opts.height - side) / 2,
-      direction: 0.5
+      clock_scale: 2 * div(min(opts.width, opts.height), 160),
+      sprites: %{}
     }
 
     {[], state}
@@ -105,25 +117,38 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSource do
   end
 
   defp frame(state) do
-    state = swim(state)
-    index = Integer.mod(round(state.direction * @directions / (2 * :math.pi())), @directions)
+    offset = rem(state.frame * @scroll, byte_size(state.rows.y))
+    {along, across} = path(state, state.frame)
+    {next_along, next_across} = path(state, state.frame + 1)
+    {x, dx} = bounce(round(along + across), state.format.width - state.side)
+    clock_height = @clock_rows * state.clock_scale
+    {top, dy} = bounce(round(along - across), state.format.height - state.side - clock_height)
+    forward = next_along - along
+    sideways = next_across - across
+    angle = :math.atan2(dy * (forward - sideways), dx * (forward + sideways))
+    index = Integer.mod(round(angle * @directions / (2 * :math.pi())), @directions)
     state = update_in(state, [:sprites, index], &(&1 || sprite(state.side, index)))
-    offset = rem(state.frame * @scroll, state.format.width)
-    x = even(round(state.x))
-    top = even(round(state.y))
+    sprite = state.sprites[index]
 
     payload =
-      plane(state, :y, index, offset, x, top) <>
-        plane(state, :u, index, div(offset, 2), div(x, 2), div(top, 2)) <>
-        plane(state, :v, index, div(offset, 2), div(x, 2), div(top, 2))
+      plane(state, :y, sprite.y, offset, x, top) <>
+        plane(state, :u, sprite.u, div(offset, 2), div(x, 2), div(top, 2)) <>
+        plane(state, :v, sprite.v, div(offset, 2), div(x, 2), div(top, 2))
 
     {payload, state}
   end
 
-  defp plane(state, component, index, offset, x, top) do
+  defp path(state, frame) do
+    pulses = frame * state.frame_duration / @pulse
+    phase = pulses - trunc(pulses)
+    along = state.side * (2 * pulses + phase * (1 - phase))
+    {along, state.side / 2 * :math.sin(:math.pi() * pulses)}
+  end
+
+  defp plane(state, component, sprite, offset, x, top) do
     background = rotate(state.rows[component], offset)
-    sprite = state.sprites[index][component]
-    height = div(state.format.height, if(component == :y, do: 1, else: 2))
+    shrink = if(component == :y, do: 1, else: 2)
+    scale = div(state.clock_scale, shrink)
 
     jellyfish =
       for spans <- sprite, into: <<>> do
@@ -132,23 +157,39 @@ defmodule StreamDoctor.Streamer.Input.Synthetic.VideoSource do
         end)
       end
 
-    :binary.copy(background, top) <>
+    below = div(state.format.height, shrink) - @clock_rows * scale - top - length(sprite)
+
+    clock(state, component, background, scale) <>
+      :binary.copy(background, top) <>
       jellyfish <>
-      :binary.copy(background, height - top - length(sprite))
+      :binary.copy(background, below)
   end
 
-  defp swim(state) do
-    speed = 2 * (1 - rem(state.frame, state.pulse) / state.pulse) / state.pulse
-    turn = if rem(div(state.frame, state.pulse), 2) == 0, do: @turn, else: -@turn
-    direction = state.direction + turn * speed
-    x = state.x + 2 * state.side * speed * :math.cos(direction)
-    y = state.y + 2 * state.side * speed * :math.sin(direction)
-    max_x = state.format.width - state.side
-    max_y = state.format.height - state.side
-    direction = if x < 0 or x > max_x, do: :math.pi() - direction, else: direction
-    direction = if y < 0 or y > max_y, do: -direction, else: direction
+  defp clock(state, component, background, scale) do
+    milliseconds = Membrane.Time.as_milliseconds(state.frame * state.frame_duration, :round)
+    time = Time.add(~T[00:00:00.000], milliseconds, :millisecond)
+    text = to_charlist(Time.to_string(time))
+    box = splice(background, 0, (4 * length(text) + 1) * scale, @white[component])
 
-    %{state | x: min(max(x, 0), max_x), y: min(max(y, 0), max_y), direction: direction}
+    for line <- 0..(@clock_rows - 1), into: <<>> do
+      row =
+        for {char, index} <- Enum.with_index(text),
+            {?1, column} <- Enum.with_index(Enum.at(@font[char], line)),
+            reduce: box do
+          row -> splice(row, (4 * index + column + 1) * scale, scale, @black[component])
+        end
+
+      :binary.copy(row, scale)
+    end
+  end
+
+  defp bounce(_distance, 0) do
+    {0, 1}
+  end
+
+  defp bounce(distance, span) do
+    position = rem(distance, 2 * span)
+    if position < span, do: {even(position), 1}, else: {even(2 * span - position), -1}
   end
 
   defp sprite(side, index) do
