@@ -18,4 +18,11 @@ defmodule StreamDoctor.Native do
   def tone_decode(_tone, _payload), do: :erlang.nif_error(:nif_not_loaded)
 
   def video_black?(_frame, _width, _height), do: :erlang.nif_error(:nif_not_loaded)
+
+  def wide_thumbnail(_frame, _width, _height), do: :erlang.nif_error(:nif_not_loaded)
+  def references_new, do: :erlang.nif_error(:nif_not_loaded)
+  def references_insert(_references, _index, _wide), do: :erlang.nif_error(:nif_not_loaded)
+  def matcher_new(_references), do: :erlang.nif_error(:nif_not_loaded)
+  def matcher_observe(_matcher, _wide, _tag), do: :erlang.nif_error(:nif_not_loaded)
+  def matcher_finish(_matcher), do: :erlang.nif_error(:nif_not_loaded)
 end

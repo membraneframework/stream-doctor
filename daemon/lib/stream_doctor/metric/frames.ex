@@ -1,6 +1,6 @@
 defmodule StreamDoctor.Metric.Frames do
   @moduledoc """
-  Reports what happened to each track's sequence of decoded numbers, under `video` and `audio`, in three groups:
+  Reports what happened to each track's sequence of decoded numbers, under `video` and `audio` (plus the `method` that numbered the video), in three groups:
 
     * `reordered` - the numbers that arrived in the wrong order, with actual permutations and how deep the reordering went
     * `missing` - the numbers that never arrived, as inclusive ranges
@@ -33,7 +33,7 @@ defmodule StreamDoctor.Metric.Frames do
 
   @impl true
   def new(_opts) do
-    %{video: new_track(Bar.max_frame()), audio: new_track(Tone.max_symbol())}
+    %{video: new_track(Bar.max_frame()), audio: new_track(Tone.max_symbol()), method: :markers}
   end
 
   @impl true
@@ -47,13 +47,18 @@ defmodule StreamDoctor.Metric.Frames do
   end
 
   @impl true
+  def record({:video_numbering, method, _references}, state) do
+    %{state | method: method}
+  end
+
+  @impl true
   def record(_event, state) do
     state
   end
 
   @impl true
   def report(state) do
-    %{video: track_report(state.video), audio: track_report(state.audio)}
+    %{video: track_report(state.video), audio: track_report(state.audio), method: state.method}
   end
 
   defp new_track(max) do

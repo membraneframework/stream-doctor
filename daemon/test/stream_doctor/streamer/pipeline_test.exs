@@ -9,7 +9,7 @@ defmodule StreamDoctor.Streamer.PipelineTest do
   alias StreamDoctor.Streamer.{Input, Processing}
 
   defp start(settings) do
-    {:ok, {:synthetic, config}} = OptionsParser.Input.parse(%{"synthetic" => settings})
+    {:ok, %{source: {:synthetic, config}}} = OptionsParser.Input.parse(%{"synthetic" => settings})
 
     spec =
       config
@@ -23,7 +23,7 @@ defmodule StreamDoctor.Streamer.PipelineTest do
   end
 
   defp video_encoder(settings) do
-    {:ok, {:synthetic, config}} =
+    {:ok, %{source: {:synthetic, config}}} =
       OptionsParser.Input.parse(%{"synthetic" => %{"video" => settings}})
 
     %{video: %Membrane.ChildrenSpec.Builder{children: children}} =

@@ -110,6 +110,9 @@ defmodule StreamDoctor.Viewer.Pipeline do
   defp report_picture(buffer, %RawVideo{width: width, height: height}, collector) do
     black? = StreamDoctor.Native.video_black?(buffer.payload, width, height)
     StreamDoctor.Collector.record(collector, {:video_picture_received, black?, buffer.pts})
+
+    wide = StreamDoctor.Probe.Video.FrameMatcher.describe(buffer.payload, width, height)
+    StreamDoctor.Collector.record(collector, {:video_frame_observed, wide, buffer.pts})
   end
 
   defp report_samples(buffer, collector) do
