@@ -91,9 +91,7 @@ export interface Distribution {
   min: number;
   median: number;
   max: number;
-  /** Rounded to one decimal, as is `std_dev`. */
   avg: number;
-  /** Of the whole population of samples. */
   std_dev: number;
 }
 
@@ -143,7 +141,7 @@ export interface FrameReordering {
 /** Every field is `null` until the track is decoded. */
 export interface FrameFaults {
   reordered: {
-    /** Frames that arrived lower than the one before them. */
+    /** Frames numbered lower than the frame that arrived just before them. */
     total_frame_count: number | null;
     max_depth: number | null;
     events: FrameReordering[] | null;
