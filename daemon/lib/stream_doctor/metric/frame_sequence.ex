@@ -33,7 +33,7 @@ defmodule StreamDoctor.Metric.FrameSequence do
 
   @impl true
   def new(_opts) do
-    %{video: new_track(Bar.max_frame()), audio: new_track(Tone.max_symbol())}
+    %{video: new_track(Bar.max_frame()), audio: new_track(Tone.max_symbol()), method: :markers}
   end
 
   @impl true
@@ -47,6 +47,11 @@ defmodule StreamDoctor.Metric.FrameSequence do
   end
 
   @impl true
+  def record({:video_numbering, method, _references}, state) do
+    %{state | method: method}
+  end
+
+  @impl true
   def record(_event, state) do
     state
   end
@@ -57,7 +62,7 @@ defmodule StreamDoctor.Metric.FrameSequence do
 
     %{
       status: if(seen?, do: :measured, else: :waiting),
-      method: :markers,
+      method: state.method,
       video: track_report(state.video),
       audio: track_report(state.audio)
     }

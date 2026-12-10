@@ -1,11 +1,15 @@
 use rustler::{Atom, Binary, Env, NewBinary, Resource, ResourceArc};
+use std::sync::{Mutex, RwLock};
 use stream_doctor_native::DecodingError;
 use stream_doctor_native::bar::{self, Bar, BarError};
+use stream_doctor_native::frame_matcher::{FrameMatcher, References};
 use stream_doctor_native::picture;
 use stream_doctor_native::tone::{self, Tone};
+use stream_doctor_native::wide_thumbnail;
 
 mod atoms {
     rustler::atoms! {
+        ok,
         markers_not_found,
         parity_mismatch,
     }
@@ -20,6 +24,19 @@ struct ToneResource(Tone);
 
 #[rustler::resource_impl]
 impl Resource for ToneResource {}
+
+struct ReferencesResource(RwLock<References>);
+
+#[rustler::resource_impl]
+impl Resource for ReferencesResource {}
+
+struct MatcherResource {
+    matcher: Mutex<FrameMatcher>,
+    references: ResourceArc<ReferencesResource>,
+}
+
+#[rustler::resource_impl]
+impl Resource for MatcherResource {}
 
 fn copy<'a>(env: Env<'a>, bytes: &[u8]) -> NewBinary<'a> {
     let mut out = NewBinary::new(env, bytes.len());
@@ -124,6 +141,50 @@ fn tone_decode(tone: &ToneResource, payload: Binary) -> Result<u32, Atom> {
 #[rustler::nif(name = "video_black?", schedule = "DirtyCpu")]
 fn video_black(frame: Binary, width: u32, height: u32) -> bool {
     picture::is_black(frame.as_slice(), width, height)
+}
+
+#[rustler::nif(schedule = "DirtyCpu")]
+fn wide_thumbnail<'a>(env: Env<'a>, frame: Binary<'a>, width: u32, height: u32) -> Binary<'a> {
+    copy(
+        env,
+        &wide_thumbnail::wide_thumbnail(frame.as_slice(), width, height),
+    )
+    .into()
+}
+
+#[rustler::nif]
+fn references_new() -> ResourceArc<ReferencesResource> {
+    ResourceArc::new(ReferencesResource(RwLock::new(References::default())))
+}
+
+#[rustler::nif(schedule = "DirtyCpu")]
+fn references_insert(references: &ReferencesResource, index: u64, wide: Binary) -> Atom {
+    references.0.write().unwrap().insert(index, wide.as_slice());
+    atoms::ok()
+}
+
+#[rustler::nif]
+fn matcher_new(references: ResourceArc<ReferencesResource>) -> ResourceArc<MatcherResource> {
+    ResourceArc::new(MatcherResource {
+        matcher: Mutex::new(FrameMatcher::default()),
+        references,
+    })
+}
+
+#[rustler::nif(schedule = "DirtyCpu")]
+fn matcher_observe(matcher: &MatcherResource, wide: Binary, tag: i64) -> Vec<(i64, u64)> {
+    let references = matcher.references.0.read().unwrap();
+    matcher
+        .matcher
+        .lock()
+        .unwrap()
+        .observe(&references, wide.as_slice(), tag)
+}
+
+#[rustler::nif(schedule = "DirtyCpu")]
+fn matcher_finish(matcher: &MatcherResource) -> Vec<(i64, u64)> {
+    let references = matcher.references.0.read().unwrap();
+    matcher.matcher.lock().unwrap().finish(&references)
 }
 
 rustler::init!("Elixir.StreamDoctor.Native");

@@ -10,6 +10,8 @@ defmodule StreamDoctor.Server do
   alias StreamDoctor.HLS.Watcher
   alias StreamDoctor.Metric
   alias StreamDoctor.OptionsParser.Input
+  alias StreamDoctor.Probe.Video.Bar
+  alias StreamDoctor.Probe.Video.FrameMatcher
   alias StreamDoctor.Restarter
 
   @metric_specs [
@@ -81,6 +83,8 @@ defmodule StreamDoctor.Server do
       {:ok, _supervisor, pid} = start_child(pipeline)
 
       Process.monitor(pid)
+      references = if parsed.method == :fingerprint, do: FrameMatcher.references()
+      broadcast(state.viewers, {:video_numbering, parsed.method, references})
       broadcast(state.viewers, {:streamer_started, {:watching, started_at}})
 
       {:ok, collector} = Collector.start_link([{Metric.RtmpPublish, []}])
@@ -93,7 +97,10 @@ defmodule StreamDoctor.Server do
         rtmp_url: rtmp_url,
         status: :streaming,
         error: nil,
-        live: false
+        live: false,
+        references: references,
+        held: [],
+        last_sent: nil
       }
 
       {:reply, {:ok, streamer_summary(streamer)}, %{state | streamer: streamer}}
@@ -130,6 +137,8 @@ defmodule StreamDoctor.Server do
     {:ok, watcher} = start_child({Watcher, url: hls_url, notify: {self(), id}})
 
     if state.streamer != nil do
+      method = state.streamer.input.method
+      Collector.record(collector, {:video_numbering, method, state.streamer.references})
       Collector.record(collector, {:streamer_started, :missed})
     end
 
@@ -203,9 +212,18 @@ defmodule StreamDoctor.Server do
   end
 
   @impl true
-  def handle_info({:video_frame_sent, _frame_number, _at} = event, state) do
+  def handle_info({:video_frame_sent, frame_number, _at} = event, state) do
     broadcast(state.viewers, event)
-    {:noreply, state}
+
+    {:noreply,
+     update_fingerprinted(state, fn streamer ->
+       %{streamer | last_sent: Metric.unwrap(frame_number, streamer.last_sent, Bar.max_frame())}
+     end)}
+  end
+
+  @impl true
+  def handle_info({:video_frame_described, index, wide}, state) do
+    {:noreply, update_fingerprinted(state, &%{&1 | held: &1.held ++ [{index, wide}]})}
   end
 
   @impl true
@@ -313,6 +331,7 @@ defmodule StreamDoctor.Server do
     case Enum.find(state.viewers, fn {_id, viewer} -> viewer.pipeline == pid end) do
       {id, viewer} ->
         stop_child(viewer.watcher)
+        Collector.record(viewer.collector, :video_stream_ended)
         put_in(state.viewers[id], mark_down(viewer, error))
 
       nil ->
@@ -346,6 +365,26 @@ defmodule StreamDoctor.Server do
       {:ok, parsed} -> {:ok, parsed}
       {:error, reason} -> {:error, {:invalid_input, reason}}
     end
+  end
+
+  defp update_fingerprinted(%{streamer: %{references: references} = streamer} = state, change)
+       when references != nil do
+    %{state | streamer: release_descriptions(change.(streamer))}
+  end
+
+  defp update_fingerprinted(state, _change), do: state
+
+  defp release_descriptions(%{last_sent: nil} = streamer), do: streamer
+
+  defp release_descriptions(streamer) do
+    {released, held} =
+      Enum.split_while(streamer.held, fn {index, _wide} -> index <= streamer.last_sent end)
+
+    for {index, wide} <- released do
+      :ok = FrameMatcher.reference(streamer.references, index, wide)
+    end
+
+    %{streamer | held: held}
   end
 
   defp broadcast(viewers, event) do

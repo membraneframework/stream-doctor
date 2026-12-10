@@ -197,6 +197,18 @@ test("startStreamer sends a synthetic input as an object", async () => {
   });
 });
 
+test("startStreamer sends the method beside the input", async () => {
+  requests = [];
+  const s = await session({ daemonUrl: url });
+  s.startStreamer("rtmp://host/app/key", { file: "clip.mp4", method: "fingerprint" });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(requests[1], {
+    method: "POST",
+    path: "/streamer",
+    body: { input: { file: "clip.mp4", method: "fingerprint" }, rtmp_url: "rtmp://host/app/key" },
+  });
+});
+
 test("waitUntilLive reports a streamer that failed before going live", async () => {
   const s = await session({ daemonUrl: url });
   routes["GET /streamer"] = () => ({ status: "failed", live: false, error: "boom" });

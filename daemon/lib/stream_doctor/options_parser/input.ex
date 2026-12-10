@@ -7,41 +7,51 @@ defmodule StreamDoctor.OptionsParser.Input do
   alias StreamDoctor.OptionsParser.Options
   alias StreamDoctor.OptionsParser.Input.Synthetic
 
-  @type t :: {:file, String.t()} | {:synthetic, Synthetic.t()}
+  @type method :: :markers | :fingerprint
+  @type source :: {:file, String.t()} | {:synthetic, Synthetic.t()}
+  @type t :: %{source: source(), method: method()}
 
   @scope "input"
 
   defp schema do
     [
       file: [type: :string],
-      synthetic: [type: {:custom, Synthetic, :object, []}]
+      synthetic: [type: {:custom, Synthetic, :object, []}],
+      method: [type: {:in, [:markers, :fingerprint]}, default: :markers]
     ]
   end
 
   @spec parse(term()) :: {:ok, t()} | {:error, String.t()}
   def parse(config) do
-    with {:ok, input} <- Options.validate(config, schema(), @scope) do
-      variant(Map.get(input, :file), Map.get(input, :synthetic))
+    with {:ok, input} <- Options.validate(config, schema(), @scope),
+         {:ok, source} <- source(Map.get(input, :file), Map.get(input, :synthetic)) do
+      with_method(source, input.method)
     end
   end
 
-  defp variant(nil, nil) do
+  defp with_method({:synthetic, _config}, :fingerprint) do
+    {:error, "method fingerprint takes a file, a synthetic input is sent with markers"}
+  end
+
+  defp with_method(source, method), do: {:ok, %{source: source, method: method}}
+
+  defp source(nil, nil) do
     {:error, ~s(input must name either file or synthetic, like {"file": "clip.mp4"})}
   end
 
-  defp variant(file, synthetic) when file != nil and synthetic != nil do
+  defp source(file, synthetic) when file != nil and synthetic != nil do
     {:error, "input takes either file or synthetic, not both"}
   end
 
-  defp variant(file, nil), do: {:ok, {:file, file}}
+  defp source(file, nil), do: {:ok, {:file, file}}
 
-  defp variant(nil, synthetic) do
+  defp source(nil, synthetic) do
     with {:ok, config} <- Synthetic.parse(synthetic) do
       {:ok, {:synthetic, config}}
     end
   end
 
-  @spec summary(t()) :: %{file: String.t()} | %{synthetic: Synthetic.t()}
-  def summary({:file, path}), do: %{file: path}
-  def summary({:synthetic, config}), do: %{synthetic: config}
+  @spec summary(t()) ::
+          %{file: String.t(), method: method()} | %{synthetic: Synthetic.t(), method: method()}
+  def summary(%{source: {kind, value}, method: method}), do: %{kind => value, method: method}
 end

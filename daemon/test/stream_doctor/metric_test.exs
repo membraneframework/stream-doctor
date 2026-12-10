@@ -99,6 +99,13 @@ defmodule StreamDoctor.MetricTest do
              } = video_order(frames(0..99))
     end
 
+    test "the report shows markers as the numbering method until told otherwise" do
+      assert %{method: :markers} = report(frames(0..2))
+
+      assert %{method: :fingerprint} =
+               report([{:video_numbering, :fingerprint, nil} | frames(0..2)])
+    end
+
     test "a swapped pair counts once" do
       assert %{
                reordered: %{
