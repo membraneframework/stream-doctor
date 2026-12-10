@@ -1,16 +1,16 @@
-defmodule StreamDoctor.Metric.Frames do
+defmodule StreamDoctor.Metric.FrameSequence do
   @moduledoc """
-  Reports what happened to each track's sequence of decoded numbers, under `video` and `audio`, in three groups:
+  Reports what happened to each track's sequence of decoded marker numbers, under `video` and `audio`, in three groups:
 
-    * `reordered` - the numbers that arrived in the wrong order, with actual permutations and how deep the reordering went
-    * `missing` - the numbers that never arrived, as inclusive ranges
+    * `reordered` - the numbers that arrived in the wrong order, as permutations with how deep each went
+    * `missing` - the numbers that never arrived, as runs of `count` numbers from `frame`
     * `duplicated` - the numbers that arrived more than once, with how many extra times each did
 
-  For example, if the viewer saw video frames 110, 111, 112, 112, 116 the `video` report would be:
+  For example, if the viewer saw video frames 110, 112, 111, 113, 113, 117 the `video` report would be:
       %{
-        reordered: %{count: 1, max_depth: 1, permutations: [[111, 110, 112]]},
-        missing: %{count: 3, gaps: [[113, 115]]},
-        duplicated: %{count: 1, repeats: [[112, 1]]}
+        reordered: %{total_frame_count: 1, max_depth: 1, events: [%{frames: [112, 111, 113], depth: 1}]},
+        missing: %{total_frame_count: 3, max_in_a_row: 3, events: [%{frame: 114, count: 3}]},
+        duplicated: %{total_frame_count: 1, max_repeated: 1, events: [%{frame: 113, count: 1}]}
       }
   """
 
@@ -28,7 +28,7 @@ defmodule StreamDoctor.Metric.Frames do
 
   @impl true
   def name do
-    :frames
+    :frame_sequence
   end
 
   @impl true
@@ -53,7 +53,14 @@ defmodule StreamDoctor.Metric.Frames do
 
   @impl true
   def report(state) do
-    %{video: track_report(state.video), audio: track_report(state.audio)}
+    seen? = state.video.previous != nil or state.audio.previous != nil
+
+    %{
+      status: if(seen?, do: :measured, else: :waiting),
+      method: :markers,
+      video: track_report(state.video),
+      audio: track_report(state.audio)
+    }
   end
 
   defp new_track(max) do
@@ -64,9 +71,9 @@ defmodule StreamDoctor.Metric.Frames do
       join: nil,
       open_permutation: nil,
       seen: MapSet.new(),
-      reordered: %{count: 0, max_depth: nil, permutations: []},
-      missing: %{count: 0, gaps: []},
-      duplicated: %{count: 0, repeats: []}
+      reordered: %{total_frame_count: 0, max_depth: 0, events: []},
+      missing: %{total_frame_count: 0, max_in_a_row: 0, events: []},
+      duplicated: %{total_frame_count: 0, max_repeated: 0, events: []}
     }
   end
 
@@ -82,15 +89,15 @@ defmodule StreamDoctor.Metric.Frames do
 
   defp track_report(%{previous: nil}) do
     %{
-      reordered: %{count: nil, max_depth: nil, permutations: []},
-      missing: %{count: nil, gaps: []},
-      duplicated: %{count: nil, repeats: []}
+      reordered: %{total_frame_count: nil, max_depth: nil, events: nil},
+      missing: %{total_frame_count: nil, max_in_a_row: nil, events: nil},
+      duplicated: %{total_frame_count: nil, max_repeated: nil, events: nil}
     }
   end
 
   defp track_report(track) do
     %{
-      reordered: %{track.reordered | permutations: permutations_so_far(track)},
+      reordered: %{track.reordered | events: reorderings_so_far(track)},
       missing: settle(track, track.highest).missing,
       duplicated: track.duplicated
     }
@@ -106,7 +113,11 @@ defmodule StreamDoctor.Metric.Frames do
   end
 
   defp record_descent(reordered, depth) do
-    %{reordered | count: reordered.count + 1, max_depth: max(depth, reordered.max_depth || 0)}
+    %{
+      reordered
+      | total_frame_count: reordered.total_frame_count + 1,
+        max_depth: max(depth, reordered.max_depth)
+    }
   end
 
   defp count_missing_and_duplicated(%{join: join} = track, number)
@@ -149,15 +160,14 @@ defmodule StreamDoctor.Metric.Frames do
   end
 
   defp record_loss(missing, number) do
-    %{missing | count: missing.count + 1, gaps: extend_gap(missing.gaps, number)}
-  end
+    events = extend_run(missing.events, number, &(&1.frame + &1.count))
 
-  defp extend_gap(gaps, number) do
-    case List.last(gaps) do
-      [from] when number == from + 1 -> List.replace_at(gaps, -1, [from, number])
-      [from, to] when number == to + 1 -> List.replace_at(gaps, -1, [from, number])
-      _other -> keep_last(gaps, [number])
-    end
+    %{
+      missing
+      | total_frame_count: missing.total_frame_count + 1,
+        max_in_a_row: max(missing.max_in_a_row, List.last(events).count),
+        events: events
+    }
   end
 
   defp duplicate(track, number) do
@@ -165,14 +175,22 @@ defmodule StreamDoctor.Metric.Frames do
   end
 
   defp record_repeat(duplicated, number) do
-    %{duplicated | count: duplicated.count + 1, repeats: extend_run(duplicated.repeats, number)}
+    events = extend_run(duplicated.events, number, & &1.frame)
+
+    %{
+      duplicated
+      | total_frame_count: duplicated.total_frame_count + 1,
+        max_repeated: max(duplicated.max_repeated, List.last(events).count),
+        events: events
+    }
   end
 
-  defp extend_run(repeats, number) do
-    case List.last(repeats) do
-      [^number, times] -> List.replace_at(repeats, -1, [number, times + 1])
-      _other -> keep_last(repeats, [number, 1])
-    end
+  defp extend_run(events, number, continued_by) do
+    run = List.last(events)
+
+    if run != nil and continued_by.(run) == number,
+      do: List.replace_at(events, -1, %{run | count: run.count + 1}),
+      else: keep_last(events, %{frame: number, count: 1})
   end
 
   defp collect_permutations(%{open_permutation: open, highest: highest} = track, number)
@@ -207,15 +225,25 @@ defmodule StreamDoctor.Metric.Frames do
   end
 
   defp record_permutation(reordered, permutation) do
-    %{reordered | permutations: keep_last(reordered.permutations, permutation)}
+    %{reordered | events: keep_last(reordered.events, reordering(permutation))}
   end
 
-  defp permutations_so_far(%{open_permutation: nil} = track) do
-    track.reordered.permutations
+  defp reorderings_so_far(%{open_permutation: nil} = track) do
+    track.reordered.events
   end
 
-  defp permutations_so_far(track) do
-    keep_last(track.reordered.permutations, Enum.reverse(track.open_permutation))
+  defp reorderings_so_far(track) do
+    keep_last(track.reordered.events, reordering(Enum.reverse(track.open_permutation)))
+  end
+
+  defp reordering(permutation) do
+    depth =
+      permutation
+      |> Enum.chunk_every(2, 1, :discard)
+      |> Enum.map(fn [earlier, later] -> earlier - later end)
+      |> Enum.max()
+
+    %{frames: permutation, depth: depth}
   end
 
   defp advance_cursors(track, number) do

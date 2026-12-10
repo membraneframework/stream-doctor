@@ -141,7 +141,7 @@ defmodule StreamDoctor.Metric.ContentTest do
     frames = Enum.take(frames, 10) ++ List.duplicate(black, 10) ++ Enum.drop(frames, 20)
 
     assert watch(frames, 640, 360, 30, 500) == %{
-             duration_ms: %{min: 334, max: 334, median: 334, total: 334},
+             duration_ms: %{min: 334, max: 334, median: 334, avg: 334.0, std_dev: 0.0, total: 334},
              events: [%{start_ms: 333, duration_ms: 334}]
            }
   end
@@ -150,7 +150,7 @@ defmodule StreamDoctor.Metric.ContentTest do
     {_black, pictures} = black_between_moving_pictures()
 
     assert watch(marked(pictures, 640, 360), 640, 360, 30, 500) == %{
-             duration_ms: %{min: nil, max: nil, median: nil, total: 0},
+             duration_ms: %{min: nil, max: nil, median: nil, avg: nil, std_dev: nil, total: 0},
              events: []
            }
   end

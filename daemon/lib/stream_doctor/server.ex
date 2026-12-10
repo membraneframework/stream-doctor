@@ -13,9 +13,9 @@ defmodule StreamDoctor.Server do
   alias StreamDoctor.Restarter
 
   @metric_specs [
-    {Metric.AvDrift, []},
+    {Metric.Desync, []},
     {Metric.TimeToFirstFrame, []},
-    {Metric.Frames, []},
+    {Metric.FrameSequence, []},
     {Metric.AvailabilityLatency, []},
     {Metric.PlaylistRequests, []},
     {Metric.PlaylistAge, []},

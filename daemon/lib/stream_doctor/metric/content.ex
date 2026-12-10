@@ -2,7 +2,6 @@ defmodule StreamDoctor.Metric.Content do
   @silence_dbfs -60
   @silent_rms 32_768 * 10 ** (@silence_dbfs / 20)
   @min_silence_ms 200
-  @max_samples 50
   @evidence 10
 
   @moduledoc """
@@ -12,15 +11,22 @@ defmodule StreamDoctor.Metric.Content do
 
   `status` is `:waiting` until the first frame or audio is decoded, `:measured` from then on.
   Each fault reports:
-    * `duration_ms` - `nil` until its track is decoded, then the `min`, `max` and `median` of up to #{@max_samples} newest faults, and the `total` of all of them
-    * `events` - the #{@evidence} newest, each with its `start_ms` pts and `duration_ms`
+    * `duration_ms` - `nil` until its track is decoded, then the `min`, `max`, `median`, `avg`, `std_dev` and `total` of all faults
+    * `events` - `nil` until its track is decoded, then the #{@evidence} newest, each with its `start_ms` pts and `duration_ms`
   """
 
   @behaviour StreamDoctor.Metric
 
-  alias StreamDoctor.Metric
+  alias StreamDoctor.Metric.Distribution
 
-  @no_fault %{total_ms: 0, samples: [], started_at: nil, seen_at: nil, ignored_below_ms: 0}
+  @no_fault %{
+    total_ms: 0,
+    durations: Distribution.new(),
+    events: [],
+    started_at: nil,
+    seen_at: nil,
+    ignored_below_ms: 0
+  }
 
   @impl true
   def name do
@@ -73,16 +79,16 @@ defmodule StreamDoctor.Metric.Content do
   end
 
   defp report_fault(%{seen_at: nil}) do
-    %{duration_ms: nil, events: []}
+    %{duration_ms: nil, events: nil}
   end
 
   defp report_fault(fault) do
-    %{samples: samples, total_ms: total_ms} = close(fault)
-    durations = Enum.map(samples, & &1.duration_ms)
+    fault = close(fault)
 
     %{
-      duration_ms: durations |> Metric.min_max_median() |> Map.put(:total, total_ms),
-      events: samples |> Enum.take(@evidence) |> Enum.reverse()
+      duration_ms:
+        fault.durations |> Distribution.summary_with_nils() |> Map.put(:total, fault.total_ms),
+      events: Enum.reverse(fault.events)
     }
   end
 
@@ -100,7 +106,8 @@ defmodule StreamDoctor.Metric.Content do
       %{
         fault
         | total_ms: fault.total_ms + duration_ms,
-          samples: Enum.take([event | fault.samples], @max_samples)
+          durations: Distribution.add(fault.durations, duration_ms),
+          events: Enum.take([event | fault.events], @evidence)
       }
     else
       fault

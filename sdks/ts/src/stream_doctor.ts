@@ -84,9 +84,20 @@ export interface ResolvedSyntheticInput {
 export type StreamerInput =
   { file: string; synthetic?: never } | { file?: never; synthetic: SyntheticInput };
 
+export type MetricStatus = "waiting" | "measured";
+
+/** Over all samples, in milliseconds. */
+export interface Distribution {
+  min: number;
+  median: number;
+  max: number;
+  avg: number;
+  std_dev: number;
+}
+
 /** Whether the ingest accepted the RTMP publish, and how long after the streamer started. */
 export interface RtmpPublish {
-  status: "waiting" | "measured";
+  status: MetricStatus;
   connection_status: "connecting" | "connected" | "failed" | "dropped";
   connect_ms: number | null;
 }
@@ -101,92 +112,118 @@ export interface StreamerStatus {
   metrics: { rtmp_publish?: RtmpPublish; error?: string };
 }
 
-/** Audio/video drift measured by a viewer, in milliseconds. */
-export interface AvDrift {
-  drift_ms: number | null;
-  frame_duration_ms: number | null;
-  latest_samples: number[];
+/** How far audio runs ahead of video, as a viewer measures it; negative when it lags. */
+export interface Desync {
+  status: MetricStatus;
+  video_frame_duration_ms: number | null;
+  audio_ahead_ms: Distribution | null;
+  recent_samples_ms: number[];
 }
 
 /** Time from the streamer starting to the first segment appearing; needs `addViewer()` before `startStreamer()`. */
 export interface TimeToFirstFrame {
-  status: "waiting" | "measured" | "missed_first_frame" | "no_streamer";
-  ms: number | null;
+  status: MetricStatus | "missed_first_frame" | "no_streamer";
+  value_ms: number | null;
 }
 
-/** One frame number, or an inclusive run of them. */
-export type FrameGap = [number] | [number, number];
+/** `count` numbers missing from `frame` on, or `count` extra arrivals of `frame`. */
+export interface FrameRun {
+  frame: number;
+  count: number;
+}
 
-/** A frame number and how many extra times it arrived. */
-export type FrameRepeat = [number, number];
+/** Numbers in the order they arrived, and how far the deepest of them fell back. */
+export interface FrameReordering {
+  frames: number[];
+  depth: number;
+}
 
+/** Every field is `null` until the track is decoded. */
 export interface FrameFaults {
-  reordered: { count: number | null; max_depth: number | null; permutations: number[][] };
-  missing: { count: number | null; gaps: FrameGap[] };
-  duplicated: { count: number | null; repeats: FrameRepeat[] };
+  reordered: {
+    /** Frames numbered lower than the frame that arrived just before them. */
+    total_frame_count: number | null;
+    max_depth: number | null;
+    events: FrameReordering[] | null;
+  };
+  missing: {
+    total_frame_count: number | null;
+    max_in_a_row: number | null;
+    events: FrameRun[] | null;
+  };
+  duplicated: {
+    total_frame_count: number | null;
+    max_repeated: number | null;
+    events: FrameRun[] | null;
+  };
 }
 
-export interface TrackFrameFaults {
+export interface FrameSequence {
+  status: MetricStatus;
+  method: "markers";
   video: FrameFaults;
   audio: FrameFaults;
 }
 
 /** How long a frame takes to become downloadable. */
 export interface AvailabilityLatency {
-  status: "waiting" | "measured";
-  ms: number | null;
-  latest_samples: number[];
+  status: MetricStatus;
+  latency_ms: Distribution | null;
+  recent_samples_ms: number[];
 }
 
 /** How the media playlist reloads were answered, counted once the playlist lists a segment. */
 export interface PlaylistRequests {
-  status: "waiting" | "measured";
+  status: MetricStatus;
   requests: number;
   failed: number;
   timeouts: number;
   http_statuses: Record<string, number>;
-  response_ms: { min: number | null; max: number | null; median: number | null };
-  latest_samples: number[];
+  /** `null` until a reload is answered, even once `status` is `measured`. */
+  response_ms: Distribution | null;
+  recent_samples_ms: number[];
 }
 
 /** How long the media playlist goes without a new segment; `stale` counts ages past 1.5 target durations. */
 export interface PlaylistAge {
-  status: "waiting" | "measured";
+  status: MetricStatus;
   target_duration_ms: number | null;
   current_age_ms: number | null;
-  age_ms: { min: number | null; max: number | null; median: number | null };
+  age_ms: Distribution | null;
   stale: number;
-  latest_samples: number[];
+  recent_samples_ms: number[];
 }
 
 /** How long faults of one kind lasted, in milliseconds. */
 export interface ContentFaults {
   /**
-   * `min`, `max` and `median` of up to 50 newest faults, and the `total` of all of them;
+   * `min`, `max`, `median`, `avg`, `std_dev` and `total` of all faults;
    * `null` until the track is decoded.
    */
   duration_ms: {
     min: number | null;
     max: number | null;
     median: number | null;
+    avg: number | null;
+    std_dev: number | null;
     total: number;
   } | null;
-  /** The newest ones, each with the pts it starts at. */
-  events: { start_ms: number; duration_ms: number }[];
+  /** The newest ones, each with the pts it starts at; `null` until the track is decoded. */
+  events: { start_ms: number; duration_ms: number }[] | null;
 }
 
 /** A black picture, and audio below -60 dBFS for at least 200 ms. */
 export interface Content {
-  status: "waiting" | "measured";
+  status: MetricStatus;
   video: { black: ContentFaults };
   audio: { silence: ContentFaults };
 }
 
 /** Metrics collected by a viewer. */
 export interface Metrics {
-  av_drift?: AvDrift;
+  desync?: Desync;
   time_to_first_frame?: TimeToFirstFrame;
-  frames?: TrackFrameFaults;
+  frame_sequence?: FrameSequence;
   availability_latency?: AvailabilityLatency;
   playlist_requests?: PlaylistRequests;
   playlist_age?: PlaylistAge;

@@ -1,5 +1,4 @@
 defmodule StreamDoctor.Metric.PlaylistAge do
-  @max_samples 50
   @evidence 10
 
   @moduledoc """
@@ -10,14 +9,14 @@ defmodule StreamDoctor.Metric.PlaylistAge do
     * `status` - `:waiting` until a second segment appears, `:measured` from then on
     * `target_duration_ms` - the `EXT-X-TARGETDURATION` of the newest playlist read
     * `current_age_ms` - how long ago the newest segment appeared, as of the last reload
-    * `age_ms` - the `min`, `max` and `median` age at which up to #{@max_samples} newest segments appeared
+    * `age_ms` - the `min`, `max`, `median`, `avg` and `std_dev` age at which every segment appeared
     * `stale` - how many times the age went past one and a half target durations
-    * `latest_samples` - the ages at which the #{@evidence} newest segments appeared
+    * `recent_samples_ms` - the ages at which the #{@evidence} newest segments appeared, oldest first
   """
 
   @behaviour StreamDoctor.Metric
 
-  alias StreamDoctor.Metric
+  alias StreamDoctor.Metric.Distribution
 
   @impl true
   def name do
@@ -34,6 +33,7 @@ defmodule StreamDoctor.Metric.PlaylistAge do
       stale: 0,
       stale?: false,
       ended?: false,
+      ages: Distribution.new(),
       samples: []
     }
   end
@@ -69,7 +69,8 @@ defmodule StreamDoctor.Metric.PlaylistAge do
         changed_at: at,
         age_ms: 0,
         stale?: false,
-        samples: Enum.take([state.age_ms | state.samples], @max_samples)
+        ages: Distribution.add(state.ages, state.age_ms),
+        samples: Enum.take([state.age_ms | state.samples], @evidence)
     }
   end
 
@@ -89,9 +90,9 @@ defmodule StreamDoctor.Metric.PlaylistAge do
       status: if(state.samples == [], do: :waiting, else: :measured),
       target_duration_ms: state.target_ms,
       current_age_ms: state.age_ms,
-      age_ms: Metric.min_max_median(state.samples),
+      age_ms: Distribution.summary(state.ages),
       stale: state.stale,
-      latest_samples: Enum.take(state.samples, @evidence)
+      recent_samples_ms: Enum.reverse(state.samples)
     }
   end
 

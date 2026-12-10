@@ -7,9 +7,9 @@ defmodule StreamDoctor.CollectorTest do
   test "folds reported events and serves reports" do
     {:ok, collector} =
       Collector.start_link([
-        {Metric.AvDrift, []},
+        {Metric.Desync, []},
         {Metric.TimeToFirstFrame, []},
-        {Metric.Frames, []},
+        {Metric.FrameSequence, []},
         {Metric.AvailabilityLatency, []}
       ])
 
@@ -30,13 +30,22 @@ defmodule StreamDoctor.CollectorTest do
     Collector.record(collector, {:segment_available, 4, 1_000})
 
     assert %{
-             av_drift: %{drift_ms: 0},
-             time_to_first_frame: %{status: :measured, ms: 1_200},
-             frames: %{
-               video: %{reordered: %{count: 0}, missing: %{count: 0}, duplicated: %{count: 0}},
-               audio: %{reordered: %{count: 0}, missing: %{count: 0}, duplicated: %{count: 0}}
+             desync: %{status: :measured, audio_ahead_ms: %{median: 0}},
+             time_to_first_frame: %{status: :measured, value_ms: 1_200},
+             frame_sequence: %{
+               status: :measured,
+               video: %{
+                 reordered: %{total_frame_count: 0},
+                 missing: %{total_frame_count: 0},
+                 duplicated: %{total_frame_count: 0}
+               },
+               audio: %{
+                 reordered: %{total_frame_count: 0},
+                 missing: %{total_frame_count: 0},
+                 duplicated: %{total_frame_count: 0}
+               }
              },
-             availability_latency: %{status: :measured, ms: 420}
+             availability_latency: %{status: :measured, latency_ms: %{median: 420}}
            } = Collector.report(collector)
   end
 end

@@ -1,17 +1,17 @@
 defmodule StreamDoctor.Metric.AvailabilityLatency do
-  @max_samples 50
   @evidence 10
 
   @moduledoc """
-  Measures how long a frame takes to get from the streamer to being downloadable by the viewer, as the median of up to #{@max_samples} samples.
+  Measures how long a frame takes to get from the streamer to being downloadable by the viewer, over all samples.
   Returns a report with three fields:
-    * `ms` - the median of up to #{@max_samples} samples, one per segment the playlist was seen to add, each taken on the segment's last decoded frame: from when the streamer sent it to when the playlist listed the segment.
-    * `latest_samples` - the #{@evidence} newest samples
+    * `latency_ms` - the `min`, `median`, `max`, `avg` and `std_dev` of all samples, one per segment the playlist was seen to add, each taken on the segment's last decoded frame: from when the streamer sent it to when the playlist listed the segment.
+    * `recent_samples_ms` - the #{@evidence} newest samples, oldest first
     * `status` - `:waiting` until the first sample is taken, `:measured` from then on
   """
 
   @behaviour StreamDoctor.Metric
 
+  alias StreamDoctor.Metric.Distribution
   alias StreamDoctor.Probe.Video.Bar
 
   @sent_window 10_000
@@ -24,7 +24,14 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
 
   @impl true
   def new(_opts) do
-    %{samples: [], sent: %{}, chunks: %{}, listed: %{}, last_sent: %{}}
+    %{
+      latencies: Distribution.new(),
+      samples: [],
+      sent: %{},
+      chunks: %{},
+      listed: %{},
+      last_sent: %{}
+    }
   end
 
   @impl true
@@ -69,21 +76,30 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
 
   @impl true
   def report(state) do
-    samples = Enum.map(state.samples, fn {_segment, ms} -> ms end)
-    status = if samples == [], do: :waiting, else: :measured
-
     %{
-      status: status,
-      ms: StreamDoctor.Metric.median(samples),
-      latest_samples: Enum.take(samples, @evidence)
+      status: if(state.samples == [], do: :waiting, else: :measured),
+      latency_ms: Distribution.summary(state.latencies),
+      recent_samples_ms: state.samples |> Enum.reverse() |> Enum.map(fn {_segment, ms} -> ms end)
     }
   end
 
   defp sample(state, segment) do
     with {:ok, listed_at} <- Map.fetch(state.listed, segment),
          {:ok, sent_at} <- Map.fetch(state.last_sent, segment) do
-      samples = [{segment, listed_at - sent_at} | List.keydelete(state.samples, segment, 0)]
-      %{state | samples: Enum.take(samples, @max_samples)}
+      ms = listed_at - sent_at
+      samples = [{segment, ms} | List.keydelete(state.samples, segment, 0)]
+
+      latencies =
+        case List.keyfind(state.samples, segment, 0) do
+          {^segment, replaced} -> Distribution.remove(state.latencies, replaced)
+          nil -> state.latencies
+        end
+
+      %{
+        state
+        | latencies: Distribution.add(latencies, ms),
+          samples: Enum.take(samples, @evidence)
+      }
     else
       :error -> state
     end
