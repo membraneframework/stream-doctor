@@ -80,7 +80,7 @@ export interface ResolvedSyntheticInput {
   duration: number | null;
 }
 
-/** How the streamer identifies its frames: markers drawn into the stream, or a fingerprint of each video frame. */
+/** How the streamer identifies its frames: markers drawn into the stream, or a fingerprint of each video frame and of the audio. */
 export type Method = "markers" | "fingerprint";
 
 /** What a streamer should send: a file the daemon reads, or an input it generates. */

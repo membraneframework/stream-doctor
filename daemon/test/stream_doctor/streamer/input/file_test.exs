@@ -97,5 +97,34 @@ defmodule StreamDoctor.Streamer.Input.FileTest do
     end
 
     refute_receive {:video_frame_described, _, _}, 500
+
+    symbols = described_audio_symbols()
+    assert Enum.map(symbols, &elem(&1, 0)) == Enum.to_list(0..(length(symbols) - 1))
+    assert symbols |> Enum.map(&byte_size(elem(&1, 1))) |> Enum.uniq() |> length() == 1
+    assert length(symbols) in 45..55
+  end
+
+  test "the described audio symbols are as many on every run" do
+    counts =
+      for _run <- 1..2 do
+        run(fn tracks ->
+          {builders, describe} = File.passthrough(tracks, self())
+          sinks(builders, :sent) ++ describe
+        end)
+
+        assert_receive {:end_of_stream, {:sent, :audio}}, 5_000
+        length(described_audio_symbols())
+      end
+
+    assert [count, count] = counts
+  end
+
+  defp described_audio_symbols do
+    receive do
+      {:audio_symbol_described, index, descriptor} ->
+        [{index, descriptor} | described_audio_symbols()]
+    after
+      500 -> []
+    end
   end
 end

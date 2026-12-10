@@ -129,8 +129,9 @@ it receives, it can measure exactly what the pipeline did to the stream.
 `method` chooses how the streamer identifies its frames: `"markers"` (the
 default) draws the markers described above. `"fingerprint"` adds no markers,
 so the stream is left as the source made it, and the daemon instead describes
-each video frame it sends by a small thumbnail. It applies to video only.
-A file sent with `"fingerprint"` is not re-encoded, so it reaches RTMP as you
+each video frame it sends by a small thumbnail and the audio in 30 ms pieces.
+Silent, steady or exactly repeating audio (a loop) cannot be told apart, so it
+is left unmeasured. A file sent with `"fingerprint"` is not re-encoded, so it reaches RTMP as you
 encoded it; an H.265 file needs `"markers"`, which re-encodes it as H.264.
 It takes a file, a synthetic input is always sent with markers:
 `{ file: "clip.mp4", method: "fingerprint" }`.

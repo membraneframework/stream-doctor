@@ -14,15 +14,79 @@ const WINDOW: usize = 33;
 const WINDOW_BEFORE: i64 = 16;
 const LAG_FRAMES: usize = 60;
 const MEDIAN_FRAMES: usize = 61;
-const MIN_SCALE: f64 = 1e-6;
 const LOST_FACTOR: f64 = 4.0;
 const REPEAT_PENALTY: f64 = 4.0;
 const DROP_PENALTY: f64 = 0.25;
 const PER_MORE_DROPPED_PENALTY: f64 = 0.0625;
+const LOST_COST_AUDIO: f64 = 400.0;
 const BACKWARD_PENALTY: f64 = 1e6;
 const NORMAL_MEAN: f32 = 128.0;
 const NORMAL_STD: f32 = 40.0;
 const MIN_STD: f32 = 1e-3;
+
+/// How a kind of descriptor is stored, compared and tracked.
+#[derive(Clone, Copy, Debug)]
+pub struct Profile {
+    pub len: usize,
+    pub normalise: bool,
+    pub min_scale: f64,
+    /// Cost above which a match counts as off whatever the adaptive scale says.
+    pub lost_cost: f64,
+    pub start_contrast: Option<f64>,
+}
+
+impl Profile {
+    pub const WIDE: Self = Self {
+        len: WIDE_LEN,
+        normalise: true,
+        min_scale: 1e-6,
+        lost_cost: f64::INFINITY,
+        start_contrast: None,
+    };
+
+    #[must_use]
+    pub const fn audio(len: usize) -> Self {
+        Self {
+            len,
+            normalise: false,
+            min_scale: 40.0,
+            lost_cost: LOST_COST_AUDIO,
+            start_contrast: Some(1.5),
+        }
+    }
+
+    fn admits(&self, best: f64, second: f64) -> bool {
+        self.start_contrast
+            .is_none_or(|ratio| second >= ratio * best.max(self.min_scale))
+    }
+
+    fn assert_len(&self, descriptor: &[u8]) {
+        if self.len == WIDE_LEN {
+            assert_eq!(
+                descriptor.len(),
+                WIDE_LEN,
+                "expected a {WIDE_WIDTH}x{WIDE_HEIGHT} thumbnail ({WIDE_LEN} bytes), got {} bytes",
+                descriptor.len()
+            );
+        } else {
+            assert_eq!(
+                descriptor.len(),
+                self.len,
+                "expected a descriptor of {} bytes, got {} bytes",
+                self.len,
+                descriptor.len()
+            );
+        }
+    }
+
+    fn prepared(&self, descriptor: &[u8]) -> Vec<u8> {
+        if self.normalise {
+            normalised(descriptor)
+        } else {
+            descriptor.to_vec()
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct FrameMatcher {
@@ -39,8 +103,8 @@ impl FrameMatcher {
     /// # Panics
     /// When `wide` is not `WIDE_WIDTH` x `WIDE_HEIGHT` bytes.
     pub fn observe(&mut self, references: &References, wide: &[u8], tag: i64) -> Vec<(i64, u64)> {
-        assert_wide(wide);
-        let viewer = normalised(wide);
+        references.profile.assert_len(wide);
+        let viewer = references.profile.prepared(wide);
         let step = self
             .tracker
             .as_mut()
@@ -64,6 +128,12 @@ impl FrameMatcher {
         }
     }
 
+    /// The pair for the frame `lag` steps before the newest, read off the current best path.
+    #[must_use]
+    pub fn provisional(&self, lag: usize) -> Option<(i64, u64)> {
+        self.tracker.as_ref()?.provisional(lag)
+    }
+
     /// Decisions for the viewer frames still waiting, in viewer order. Call once at the end.
     pub fn finish(&mut self, references: &References) -> Vec<(i64, u64)> {
         let mut decided =
@@ -79,9 +149,15 @@ impl FrameMatcher {
     }
 
     fn start(&mut self, references: &References) -> Vec<(i64, u64)> {
-        let (offset, _) = references.find_offset(&self.waiting);
+        let (offset, best, second) = references.find_offset(&self.waiting);
+        if !references.profile.admits(best, second) {
+            return Vec::new();
+        }
         let mut tracker = Tracker::new(offset);
         let decided = tracker.replay(&self.waiting, references);
+        if references.profile.start_contrast.is_some() {
+            tracker.forget_before_last_break();
+        }
         self.tracker = Some(tracker);
         decided
     }
@@ -91,28 +167,22 @@ impl FrameMatcher {
         let Some(mut old) = self.tracker.take() else {
             return Vec::new();
         };
-        let (offset, cost) = references.find_offset(&self.waiting);
+        let (offset, cost, second) = references.find_offset(&self.waiting);
         let off_mean = old.off.iter().sum::<f64>() / old.off.len() as f64;
-        if cost * LOST_FACTOR < off_mean {
+        if cost * LOST_FACTOR < off_mean && references.profile.admits(cost, second) {
             let (mut tracker, mut decided) = old.jump_to(offset);
             decided.extend(tracker.replay(&self.waiting, references));
             self.tracker = Some(tracker);
             decided
         } else {
-            old.minima = std::mem::take(&mut old.off).into();
+            let off = std::mem::take(&mut old.off);
+            if references.profile.lost_cost.is_infinite() {
+                old.minima = off.into();
+            }
             self.tracker = Some(old);
             Vec::new()
         }
     }
-}
-
-fn assert_wide(wide: &[u8]) {
-    assert_eq!(
-        wide.len(),
-        WIDE_LEN,
-        "expected a {WIDE_WIDTH}x{WIDE_HEIGHT} thumbnail ({WIDE_LEN} bytes), got {} bytes",
-        wide.len()
-    );
 }
 
 #[allow(
@@ -145,34 +215,63 @@ fn mean_square_difference(a: &[u8], b: &[u8]) -> f64 {
         .zip(b)
         .map(|(a, b)| u64::from(a.abs_diff(*b)).pow(2))
         .sum();
-    sum as f64 / WIDE_LEN as f64
+    sum as f64 / a.len() as f64
 }
 
 /// The most recent `RING_FRAMES` sender frames, normalised.
-#[derive(Default)]
 pub struct References {
     frames: Vec<u8>,
     end: u64,
+    profile: Profile,
+}
+
+impl Default for References {
+    fn default() -> Self {
+        Self::with_profile(Profile::WIDE)
+    }
 }
 
 impl References {
+    #[must_use]
+    pub fn with_profile(profile: Profile) -> Self {
+        Self {
+            frames: Vec::new(),
+            end: 0,
+            profile,
+        }
+    }
+
+    #[must_use]
+    pub fn profile(&self) -> Profile {
+        self.profile
+    }
+
+    pub(crate) fn descriptor(&self, index: u64) -> Option<&[u8]> {
+        i64::try_from(index)
+            .ok()
+            .filter(|&index| self.contains(index))
+            .map(|_| self.get(index))
+    }
+
     /// A frame the sender sent. Indices are consecutive, starting at 0.
     ///
     /// # Panics
     /// When `wide` is not `WIDE_WIDTH` x `WIDE_HEIGHT` bytes.
     pub fn insert(&mut self, index: u64, wide: &[u8]) {
-        assert_wide(wide);
+        let len = self.profile.len;
+        self.profile.assert_len(wide);
         let slot = index as usize % RING_FRAMES;
-        if self.frames.len() < (slot + 1) * WIDE_LEN {
-            self.frames.resize((slot + 1) * WIDE_LEN, 0);
+        if self.frames.len() < (slot + 1) * len {
+            self.frames.resize((slot + 1) * len, 0);
         }
-        self.frames[slot * WIDE_LEN..(slot + 1) * WIDE_LEN].copy_from_slice(&normalised(wide));
+        self.frames[slot * len..(slot + 1) * len].copy_from_slice(&self.profile.prepared(wide));
         self.end = index + 1;
     }
 
     fn get(&self, index: u64) -> &[u8] {
         let slot = index as usize % RING_FRAMES;
-        &self.frames[slot * WIDE_LEN..(slot + 1) * WIDE_LEN]
+        let len = self.profile.len;
+        &self.frames[slot * len..(slot + 1) * len]
     }
 
     fn range(&self) -> (u64, u64) {
@@ -190,9 +289,10 @@ impl References {
     }
 
     /// The sender index the first viewer frame is most likely to have, taking as many viewer
-    /// frames as there are references as consecutive, and the mean cost per frame there.
+    /// frames as there are references as consecutive, the mean cost per frame there, and the best
+    /// mean cost at least 3 offsets away.
     #[allow(clippy::cast_precision_loss)]
-    fn find_offset(&self, waiting: &VecDeque<(i64, Vec<u8>)>) -> (u64, f64) {
+    fn find_offset(&self, waiting: &VecDeque<(i64, Vec<u8>)>) -> (u64, f64, f64) {
         let block = waiting.len().min(self.len());
         let (first, end) = self.range();
         let mut totals = vec![0.0; (end - first) as usize - block + 1];
@@ -208,11 +308,22 @@ impl References {
             }
         }
         let (offset, total) = totals
-            .into_iter()
+            .iter()
+            .copied()
             .enumerate()
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .unwrap_or((0, f64::INFINITY));
-        (first + offset as u64, total / block as f64)
+        let second = totals
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| other.abs_diff(offset) >= 3)
+            .map(|(_, &total)| total)
+            .fold(f64::INFINITY, f64::min);
+        (
+            first + offset as u64,
+            total / block as f64,
+            second / block as f64,
+        )
     }
 }
 
@@ -243,8 +354,8 @@ impl Tracker {
         }
     }
 
-    fn scale(&self) -> f64 {
-        median(&self.minima).max(MIN_SCALE)
+    fn scale(&self, min_scale: f64) -> f64 {
+        median(&self.minima).max(min_scale)
     }
 
     fn is_lost(&self) -> bool {
@@ -287,12 +398,13 @@ impl Tracker {
         if minimum.is_finite() {
             self.minima.push_back(minimum);
         }
-        let scale = self.scale();
+        let scale = self.scale(references.profile.min_scale);
+        let uninformative = minimum > references.profile.lost_cost;
         let emission = costs.map(|cost| {
-            if minimum.is_finite() {
-                (cost - minimum) / scale
-            } else {
+            if !minimum.is_finite() || (uninformative && cost.is_finite()) {
                 0.0
+            } else {
+                (cost - minimum) / scale
             }
         });
 
@@ -314,7 +426,7 @@ impl Tracker {
 
         let preferred = argmin(&delta);
         let cost = costs[preferred];
-        if cost.is_finite() && cost > LOST_FACTOR * scale {
+        if cost.is_finite() && cost > (LOST_FACTOR * scale).min(references.profile.lost_cost) {
             self.off.push(minimum);
             self.minima.pop_back();
         } else {
@@ -328,6 +440,37 @@ impl Tracker {
         self.previous = Some((base, delta));
         self.steps.push_back(Step { tag, base, back });
         (self.steps.len() > LAG_FRAMES).then(|| self.decide())
+    }
+
+    fn forget_before_last_break(&mut self) {
+        let Some((_, delta)) = self.previous.as_ref() else {
+            return;
+        };
+        let mut state = argmin(delta);
+        let mut after = None;
+        let mut first = 0;
+        for (position, step) in self.steps.iter().enumerate().rev() {
+            let index = step.base + state as i64;
+            if after.is_some_and(|after| after != index + 1) {
+                first = position + 1;
+                break;
+            }
+            after = Some(index);
+            state = usize::from(step.back[state]);
+        }
+        self.steps.drain(..first);
+    }
+
+    fn provisional(&self, lag: usize) -> Option<(i64, u64)> {
+        let (_, delta) = self.previous.as_ref()?;
+        let step = self.steps.get(self.steps.len().checked_sub(lag + 1)?)?;
+        let state = self
+            .steps
+            .iter()
+            .rev()
+            .take(lag)
+            .fold(argmin(delta), |state, step| usize::from(step.back[state]));
+        Some((step.tag, u64::try_from(step.base + state as i64).ok()?))
     }
 
     fn drain(&mut self, keep: usize) -> Vec<(i64, u64)> {
@@ -572,5 +715,202 @@ mod tests {
     #[should_panic(expected = "expected a 128x72 thumbnail")]
     fn a_thumbnail_of_another_size_panics() {
         FrameMatcher::default().observe(&References::default(), &[0; 10], 0);
+    }
+
+    fn descriptor(index: u64) -> Vec<u8> {
+        let mut state = index.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        (0..64)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 32) as u8
+            })
+            .collect()
+    }
+
+    fn audio_references(descriptors: &[Vec<u8>]) -> References {
+        let mut references = References::with_profile(Profile::audio(64));
+        for (index, descriptor) in descriptors.iter().enumerate() {
+            references.insert(index as u64, descriptor);
+        }
+        references
+    }
+
+    fn decode_audio(references: &References, viewer: &[Vec<u8>]) -> Vec<(i64, u64)> {
+        let mut matcher = FrameMatcher::default();
+        let mut decided: Vec<(i64, u64)> = viewer
+            .iter()
+            .enumerate()
+            .flat_map(|(frame, descriptor)| matcher.observe(references, descriptor, frame as i64))
+            .collect();
+        decided.extend(matcher.finish(references));
+        decided
+    }
+
+    fn distinct(indices: impl Iterator<Item = u64>) -> Vec<Vec<u8>> {
+        indices.map(descriptor).collect()
+    }
+
+    #[test]
+    fn audio_consecutive_descriptors_give_consecutive_indices() {
+        let references = audio_references(&distinct(0..300));
+        let viewer = distinct(100..250);
+        let indices: Vec<u64> = decode_audio(&references, &viewer)
+            .into_iter()
+            .map(|(_, index)| index)
+            .collect();
+        assert_eq!(indices, (100..250).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn audio_a_dropped_descriptor_shows_as_a_step_of_two() {
+        let references = audio_references(&distinct(0..200));
+        let kept: Vec<u64> = (0..150).filter(|&index| index != 70).collect();
+        let decided = decode_audio(&references, &distinct(kept.iter().copied()));
+        let indices: Vec<u64> = decided.into_iter().map(|(_, index)| index).collect();
+        assert_eq!(indices, kept);
+    }
+
+    #[test]
+    fn audio_flat_references_never_start() {
+        let flat = vec![vec![128; 64]; 200];
+        let references = audio_references(&flat);
+        let mut matcher = FrameMatcher::default();
+        for (frame, descriptor) in flat.iter().enumerate() {
+            assert_eq!(
+                matcher.observe(&references, descriptor, frame as i64),
+                vec![]
+            );
+        }
+        assert_eq!(matcher.finish(&references), vec![]);
+    }
+
+    #[test]
+    fn audio_a_flat_stretch_between_distinct_parts_keeps_their_indices_exact() {
+        let stream: Vec<Vec<u8>> = distinct(0..200)
+            .into_iter()
+            .chain(vec![vec![128; 64]; 100])
+            .chain(distinct(300..500))
+            .collect();
+        let decided = decode_audio(&audio_references(&stream), &stream);
+        assert_eq!(decided.len(), stream.len());
+        let indices: Vec<u64> = decided.into_iter().map(|(_, index)| index).collect();
+        assert_eq!(indices[..200], (0..200).collect::<Vec<_>>()[..]);
+        assert_eq!(indices[300..], (300..500).collect::<Vec<_>>()[..]);
+        assert_eq!(descents(&indices), 0);
+    }
+
+    #[test]
+    fn audio_descriptor_is_available_only_inside_the_ring() {
+        let references = audio_references(&distinct(0..10));
+        assert_eq!(references.descriptor(3), Some(&descriptor(3)[..]));
+        assert_eq!(references.descriptor(10), None);
+    }
+
+    fn unrelated(count: u64) -> Vec<Vec<u8>> {
+        distinct(50_000..50_000 + count)
+    }
+
+    fn indices(decided: Vec<(i64, u64)>) -> Vec<u64> {
+        decided.into_iter().map(|(_, index)| index).collect()
+    }
+
+    #[test]
+    fn audio_a_repeat_with_references_far_ahead_is_followed() {
+        let references = audio_references(&distinct(0..700));
+        let viewer: Vec<Vec<u8>> = distinct(0..300)
+            .into_iter()
+            .chain(unrelated(11))
+            .chain(distinct(295..500))
+            .collect();
+        let decided = indices(decode_audio(&references, &viewer));
+        assert_eq!(decided.len(), viewer.len());
+        let tail = viewer.len() - 100;
+        assert_eq!(decided[tail..], (400..500).collect::<Vec<_>>()[..]);
+    }
+
+    #[test]
+    fn audio_junk_before_the_content_with_references_far_ahead_is_recovered() {
+        let references = audio_references(&distinct(0..700));
+        let viewer: Vec<Vec<u8>> = unrelated(5).into_iter().chain(distinct(100..400)).collect();
+        let decided = indices(decode_audio(&references, &viewer));
+        assert_eq!(decided.len(), viewer.len());
+        let tail = viewer.len() - 100;
+        assert_eq!(decided[tail..], (300..400).collect::<Vec<_>>()[..]);
+    }
+
+    #[test]
+    fn audio_a_start_with_a_pause_in_the_first_block_and_references_far_ahead() {
+        let stream: Vec<Vec<u8>> = distinct(0..100)
+            .into_iter()
+            .chain(vec![vec![128; 64]; 15])
+            .chain(distinct(115..600))
+            .collect();
+        let references = audio_references(&stream);
+        let viewer = &stream[90..300];
+        let decided = indices(decode_audio(&references, viewer));
+        assert_eq!(decided.len(), viewer.len());
+        let tail = viewer.len() - 100;
+        assert_eq!(decided[tail..], (200..300).collect::<Vec<_>>()[..]);
+    }
+
+    #[test]
+    fn audio_provisional_pairs_come_long_before_the_decisions() {
+        let references = audio_references(&distinct(0..300));
+        let mut matcher = FrameMatcher::default();
+        let mut decided = Vec::new();
+        for (frame, descriptor) in distinct(100..140).iter().enumerate() {
+            decided.extend(matcher.observe(&references, descriptor, frame as i64));
+        }
+        assert_eq!(decided, vec![]);
+        assert_eq!(matcher.provisional(8), Some((31, 131)));
+        assert_eq!(matcher.provisional(40), None);
+    }
+
+    fn flat_between_distinct(first_flat: Vec<u8>, second_flat: Vec<u8>) -> Vec<Vec<u8>> {
+        distinct(0..50)
+            .into_iter()
+            .chain(vec![first_flat; 30])
+            .chain(distinct(100..150))
+            .chain(vec![second_flat; 30])
+            .collect()
+    }
+
+    #[test]
+    fn audio_a_flat_block_does_not_start_when_another_flat_stretch_exists() {
+        let mut slightly_off = vec![128; 64];
+        slightly_off[0] = 129;
+        let references = audio_references(&flat_between_distinct(vec![128; 64], slightly_off));
+        assert_eq!(decode_audio(&references, &vec![vec![128; 64]; 30]), vec![]);
+    }
+
+    #[test]
+    fn audio_a_flat_block_does_not_resync_onto_a_pause() {
+        let mut slightly_off = vec![128; 64];
+        slightly_off[0] = 129;
+        let stream: Vec<Vec<u8>> = distinct(200..400)
+            .into_iter()
+            .chain(flat_between_distinct(vec![128; 64], slightly_off))
+            .collect();
+        let references = audio_references(&stream);
+        let viewer: Vec<Vec<u8>> = distinct(200..300)
+            .into_iter()
+            .chain(vec![vec![128; 64]; 60])
+            .collect();
+        let indices = indices(decode_audio(&references, &viewer));
+        assert!(indices[100..].iter().all(|&index| index < 200));
+    }
+
+    #[test]
+    fn audio_a_stall_inside_the_first_block_leaves_the_frames_before_it_without_a_pair() {
+        let references = audio_references(&distinct(0..300));
+        let viewer: Vec<Vec<u8>> = distinct(100..116)
+            .into_iter()
+            .chain(distinct(115..250))
+            .collect();
+        let indices = indices(decode_audio(&references, &viewer));
+        assert!(indices.windows(2).all(|pair| pair[1] == pair[0] + 1));
+        assert_eq!(indices.last(), Some(&249));
     }
 }

@@ -97,7 +97,7 @@ defmodule StreamDoctor.MetricTest do
       assert %{method: :markers} = report(frames(0..2))
 
       assert %{method: :fingerprint} =
-               report([{:video_numbering, :fingerprint, nil} | frames(0..2)])
+               report([{:numbering, :fingerprint, nil} | frames(0..2)])
     end
 
     test "a swapped pair counts once" do

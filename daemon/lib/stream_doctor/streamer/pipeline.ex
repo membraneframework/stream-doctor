@@ -10,6 +10,8 @@ defmodule StreamDoctor.Streamer.Pipeline do
     * `{:streamer_live, pipeline_pid}` once the first video frame reaches the sink
     * `{:video_frame_sent, frame_number, at_ms}` for each video frame
     * `{:video_frame_described, index, wide}` for each video frame, with method `:fingerprint`
+    * `{:audio_sent, pts}` for each audio buffer
+    * `{:audio_symbol_described, index, descriptor}` for each audio symbol, with method `:fingerprint`
   """
 
   use Membrane.Pipeline

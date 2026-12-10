@@ -6,6 +6,8 @@ defmodule StreamDoctor.Collector do
   use GenServer
 
   alias StreamDoctor.Metric
+  alias StreamDoctor.Probe.Audio.Listener
+  alias StreamDoctor.Probe.Audio.Tone
   alias StreamDoctor.Probe.Video.Bar
   alias StreamDoctor.Probe.Video.FrameMatcher
 
@@ -31,27 +33,47 @@ defmodule StreamDoctor.Collector do
   end
 
   @impl true
-  def handle_cast({:record, {:video_numbering, method, references} = event}, state) do
+  def handle_cast({:record, {:numbering, method, references} = event}, state) do
     {:noreply, fold(%{state | numbering: numbering(method, references)}, event)}
   end
 
   @impl true
   def handle_cast(
         {:record, {:video_frame_observed, wide, pts}},
-        %{numbering: {:fingerprint, matcher}} = state
+        %{numbering: {:fingerprint, matcher, _listener}} = state
       ) do
     {:noreply, fold_numbered(state, FrameMatcher.observe(matcher, wide, pts))}
   end
 
   @impl true
-  def handle_cast({:record, :video_stream_ended}, %{numbering: {:fingerprint, matcher}} = state) do
-    {:noreply, fold_numbered(%{state | numbering: :finished}, FrameMatcher.finish(matcher))}
+  def handle_cast(
+        {:record, {:audio_samples_observed, payload, pts}},
+        %{numbering: {:fingerprint, _matcher, listener}} = state
+      ) do
+    {symbols, listener} = Listener.observe(listener, payload, pts)
+
+    {:noreply,
+     fold_symbols(%{state | numbering: put_elem(state.numbering, 2, listener)}, symbols)}
+  end
+
+  @impl true
+  def handle_cast(
+        {:record, :video_stream_ended},
+        %{numbering: {:fingerprint, matcher, listener}} = state
+      ) do
+    state = fold_numbered(%{state | numbering: :finished}, FrameMatcher.finish(matcher))
+    {:noreply, fold_symbols(state, Listener.finish(listener))}
   end
 
   @impl true
   def handle_cast({:record, {tag, _, _}}, %{numbering: numbering} = state)
       when numbering != :markers and
-             tag in [:video_frame_received, :audio_symbol_received, :video_frame_observed] do
+             tag in [
+               :video_frame_received,
+               :audio_symbol_received,
+               :video_frame_observed,
+               :audio_samples_observed
+             ] do
     {:noreply, state}
   end
 
@@ -67,7 +89,10 @@ defmodule StreamDoctor.Collector do
   end
 
   defp numbering(:markers, _references), do: :markers
-  defp numbering(:fingerprint, references), do: {:fingerprint, FrameMatcher.new(references)}
+
+  defp numbering(:fingerprint, references) do
+    {:fingerprint, FrameMatcher.new(references.video), Listener.new(references.audio)}
+  end
 
   defp fold(state, event) do
     metrics = Enum.map(state.metrics, fn {module, m} -> {module, module.record(event, m)} end)
@@ -77,6 +102,12 @@ defmodule StreamDoctor.Collector do
   defp fold_numbered(state, decided) do
     Enum.reduce(decided, state, fn {pts, sender_index}, state ->
       fold(state, {:video_frame_received, rem(sender_index, Bar.max_frame()), pts})
+    end)
+  end
+
+  defp fold_symbols(state, symbols) do
+    Enum.reduce(symbols, state, fn {symbol, pts}, state ->
+      fold(state, {:audio_symbol_received, rem(symbol, Tone.max_symbol()), pts})
     end)
   end
 end

@@ -14,8 +14,12 @@ defmodule StreamDoctor.Metric do
           | {:streamer_connected, at_ms :: integer()}
           | :streamer_failed
           | :video_stream_ended
-          | {:video_numbering, StreamDoctor.OptionsParser.Input.method(),
-             StreamDoctor.Probe.Video.FrameMatcher.references() | nil}
+          | {:numbering, StreamDoctor.OptionsParser.Input.method(),
+             %{
+               video: StreamDoctor.Probe.Video.FrameMatcher.references(),
+               audio: StreamDoctor.Probe.Audio.Fingerprint.references()
+             }
+             | nil}
           | {:first_frame_arrived, at_ms :: integer()}
           | {:video_frame_sent, frame_number :: non_neg_integer(), at_ms :: integer()}
           | {:segment_available, sequence_number :: non_neg_integer(), at_ms :: integer()}
@@ -28,6 +32,7 @@ defmodule StreamDoctor.Metric do
           | {:video_chunk_received, sequence_number :: non_neg_integer(),
              pts :: Membrane.Time.t()}
           | {:video_frame_observed, wide :: binary(), pts :: Membrane.Time.t()}
+          | {:audio_samples_observed, pcm :: binary(), pts :: Membrane.Time.t() | nil}
           | {:video_picture_received, black? :: boolean(), pts :: Membrane.Time.t() | nil}
           | {:audio_samples_received, silent? :: boolean(), pts :: Membrane.Time.t() | nil}
 

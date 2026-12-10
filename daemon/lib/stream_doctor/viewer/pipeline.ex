@@ -117,6 +117,12 @@ defmodule StreamDoctor.Viewer.Pipeline do
 
   defp report_samples(buffer, collector) do
     silent? = StreamDoctor.Metric.Content.silent?(buffer.payload)
+
+    StreamDoctor.Collector.record(
+      collector,
+      {:audio_samples_observed, buffer.payload, buffer.pts}
+    )
+
     StreamDoctor.Collector.record(collector, {:audio_samples_received, silent?, buffer.pts})
   end
 end

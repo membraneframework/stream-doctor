@@ -10,6 +10,8 @@ defmodule StreamDoctor.Server do
   alias StreamDoctor.HLS.Watcher
   alias StreamDoctor.Metric
   alias StreamDoctor.OptionsParser.Input
+  alias StreamDoctor.Probe.Audio.Fingerprint
+  alias StreamDoctor.Probe.Audio.Tone
   alias StreamDoctor.Probe.Video.Bar
   alias StreamDoctor.Probe.Video.FrameMatcher
   alias StreamDoctor.Restarter
@@ -83,8 +85,8 @@ defmodule StreamDoctor.Server do
       {:ok, _supervisor, pid} = start_child(pipeline)
 
       Process.monitor(pid)
-      references = if parsed.method == :fingerprint, do: FrameMatcher.references()
-      broadcast(state.viewers, {:video_numbering, parsed.method, references})
+      references = references(parsed.method)
+      broadcast(state.viewers, {:numbering, parsed.method, references})
       broadcast(state.viewers, {:streamer_started, {:watching, started_at}})
 
       {:ok, collector} = Collector.start_link([{Metric.RtmpPublish, []}])
@@ -98,9 +100,12 @@ defmodule StreamDoctor.Server do
         status: :streaming,
         error: nil,
         live: false,
-        references: references,
+        references: references && references.video,
         held: [],
-        last_sent: nil
+        last_sent: nil,
+        audio_references: references && references.audio,
+        audio_held: [],
+        audio_sent: nil
       }
 
       {:reply, {:ok, streamer_summary(streamer)}, %{state | streamer: streamer}}
@@ -138,7 +143,7 @@ defmodule StreamDoctor.Server do
 
     if state.streamer != nil do
       method = state.streamer.input.method
-      Collector.record(collector, {:video_numbering, method, state.streamer.references})
+      Collector.record(collector, {:numbering, method, references(state.streamer)})
       Collector.record(collector, {:streamer_started, :missed})
     end
 
@@ -224,6 +229,17 @@ defmodule StreamDoctor.Server do
   @impl true
   def handle_info({:video_frame_described, index, wide}, state) do
     {:noreply, update_fingerprinted(state, &%{&1 | held: &1.held ++ [{index, wide}]})}
+  end
+
+  @impl true
+  def handle_info({:audio_symbol_described, index, descriptor}, state) do
+    {:noreply,
+     update_fingerprinted(state, &%{&1 | audio_held: &1.audio_held ++ [{index, descriptor}]})}
+  end
+
+  @impl true
+  def handle_info({:audio_sent, pts}, state) do
+    {:noreply, update_fingerprinted(state, &%{&1 | audio_sent: max(pts, &1.audio_sent || pts)})}
   end
 
   @impl true
@@ -374,9 +390,13 @@ defmodule StreamDoctor.Server do
 
   defp update_fingerprinted(state, _change), do: state
 
-  defp release_descriptions(%{last_sent: nil} = streamer), do: streamer
-
   defp release_descriptions(streamer) do
+    %{streamer | held: release_video(streamer), audio_held: release_audio(streamer)}
+  end
+
+  defp release_video(%{last_sent: nil} = streamer), do: streamer.held
+
+  defp release_video(streamer) do
     {released, held} =
       Enum.split_while(streamer.held, fn {index, _wide} -> index <= streamer.last_sent end)
 
@@ -384,7 +404,33 @@ defmodule StreamDoctor.Server do
       :ok = FrameMatcher.reference(streamer.references, index, wide)
     end
 
-    %{streamer | held: held}
+    held
+  end
+
+  defp release_audio(%{audio_sent: nil} = streamer), do: streamer.audio_held
+
+  defp release_audio(streamer) do
+    {released, held} =
+      Enum.split_while(streamer.audio_held, fn {index, _descriptor} ->
+        Membrane.Time.milliseconds((index + 1) * Tone.symbol_ms()) <= streamer.audio_sent
+      end)
+
+    for {index, descriptor} <- released do
+      :ok = Fingerprint.reference(streamer.audio_references, index, descriptor)
+    end
+
+    held
+  end
+
+  defp references(:fingerprint),
+    do: %{video: FrameMatcher.references(), audio: Fingerprint.references()}
+
+  defp references(:markers), do: nil
+
+  defp references(%{audio_references: nil}), do: nil
+
+  defp references(streamer) do
+    %{video: streamer.references, audio: streamer.audio_references}
   end
 
   defp broadcast(viewers, event) do

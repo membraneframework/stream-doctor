@@ -38,11 +38,20 @@ defmodule StreamDoctor.Streamer.Output.RTMP do
     |> get_child(:rtmp_sink)
   end
 
-  defp track({:audio, builder}, _pid_to_notify) do
+  defp track({:audio, builder}, pid_to_notify) do
     builder
     |> child({:realtimer, :audio}, Membrane.Realtimer)
+    |> child(:audio_send_stamp, audio_send_stamp(pid_to_notify))
     |> via_in(Pad.ref(:audio, 0))
     |> get_child(:rtmp_sink)
+  end
+
+  defp audio_send_stamp(pid_to_notify) do
+    %StreamDoctor.BufferTap{
+      on_buffer: fn buffer, _info ->
+        send(pid_to_notify, {:audio_sent, buffer.pts || buffer.dts})
+      end
+    }
   end
 
   defp send_stamp(pid_to_notify) do

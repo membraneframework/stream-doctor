@@ -1,8 +1,10 @@
 defmodule StreamDoctor.CollectorTest do
   use ExUnit.Case, async: true
 
+  alias StreamDoctor.AudioSignal
   alias StreamDoctor.Collector
   alias StreamDoctor.Metric
+  alias StreamDoctor.Probe.Audio.Fingerprint
   alias StreamDoctor.Probe.Video.FrameMatcher
   alias StreamDoctor.Streamer.Input.Synthetic.VideoSource
 
@@ -43,14 +45,22 @@ defmodule StreamDoctor.CollectorTest do
     def report(state), do: Enum.reverse(state)
   end
 
-  defp record_fingerprinted_stream(collector, wides, received) do
+  defp record_fingerprinted_stream(collector, wides, received, descriptors \\ []) do
     references = FrameMatcher.references()
+    audio_references = Fingerprint.references()
+
+    for {index, descriptor} <- descriptors do
+      :ok = Fingerprint.reference(audio_references, index, descriptor)
+    end
 
     for {wide, index} <- Enum.with_index(wides) do
       :ok = FrameMatcher.reference(references, index, wide)
     end
 
-    Collector.record(collector, {:video_numbering, :fingerprint, references})
+    Collector.record(
+      collector,
+      {:numbering, :fingerprint, %{video: references, audio: audio_references}}
+    )
 
     for {wide, index} <- received do
       Collector.record(
@@ -59,6 +69,21 @@ defmodule StreamDoctor.CollectorTest do
       )
     end
   end
+
+  defp references do
+    %{video: FrameMatcher.references(), audio: Fingerprint.references()}
+  end
+
+  defp observe_audio(collector, audio, offset \\ 0) do
+    for {chunk, index} <- Enum.with_index(AudioSignal.chunks(audio)) do
+      pts = offset + div(index * 1024 * Membrane.Time.second(), 48_000)
+      Collector.record(collector, {:audio_samples_observed, chunk, pts})
+    end
+  end
+
+  defp silence(ms), do: :binary.copy(<<0>>, div(ms * 48_000, 1000) * 2)
+
+  defp frames_audio(collector), do: Collector.report(collector).frames.audio
 
   defp start_frames_collector do
     {:ok, collector} = Collector.start_link([{Metric.Frames, []}])
@@ -109,9 +134,14 @@ defmodule StreamDoctor.CollectorTest do
            } = Collector.report(collector)
   end
 
+  setup_all do
+    signal = AudioSignal.generate(12)
+    [signal: signal, descriptors: AudioSignal.describe(signal)]
+  end
+
   test "bar numbers do not reach frames in fingerprint numbering" do
     collector = start_frames_collector()
-    Collector.record(collector, {:video_numbering, :fingerprint, FrameMatcher.references()})
+    Collector.record(collector, {:numbering, :fingerprint, references()})
     record_marker_numbers(collector)
 
     assert %{
@@ -126,7 +156,7 @@ defmodule StreamDoctor.CollectorTest do
 
   test "bar numbers reach frames in markers numbering" do
     collector = start_frames_collector()
-    Collector.record(collector, {:video_numbering, :markers, nil})
+    Collector.record(collector, {:numbering, :markers, nil})
     record_marker_numbers(collector)
 
     assert %{
@@ -216,5 +246,62 @@ defmodule StreamDoctor.CollectorTest do
     Collector.record(collector, {:video_frame_received, 4, 1})
 
     assert Collector.report(collector).numbers == [{3, 0}, {4, 1}]
+  end
+
+  test "audio symbols are decided from fingerprints", ctx do
+    collector = start_frames_collector()
+    record_fingerprinted_stream(collector, [], [], ctx.descriptors)
+    observe_audio(collector, silence(500) <> ctx.signal)
+    Collector.record(collector, :video_stream_ended)
+
+    assert %{
+             reordered: %{count: 0},
+             missing: %{count: 0},
+             duplicated: %{count: 0}
+           } = frames_audio(collector)
+  end
+
+  test "audio removed from the viewer's stream is counted as missing symbols", ctx do
+    collector = start_frames_collector()
+    record_fingerprinted_stream(collector, [], [], ctx.descriptors)
+    cut = 6 * 48_000 * 2
+    <<head::binary-size(cut), _removed::binary-size(28_800), tail::binary>> = ctx.signal
+    observe_audio(collector, head <> tail)
+    Collector.record(collector, :video_stream_ended)
+
+    assert %{missing: %{count: missing}} = frames_audio(collector)
+    assert_in_delta missing, 10, 1
+  end
+
+  test "av drift is measured between fingerprinted audio and video", ctx do
+    for {shift_ms, expected_ms} <- [{0, 0}, {100, 100}] do
+      {:ok, collector} = Collector.start_link([{Metric.AvDrift, []}])
+      wides = wides(200)
+      record_fingerprinted_stream(collector, wides, Enum.with_index(wides), ctx.descriptors)
+      observe_audio(collector, ctx.signal, Membrane.Time.milliseconds(shift_ms))
+      Collector.record(collector, :video_stream_ended)
+
+      assert %{av_drift: %{drift_ms: drift_ms}} = Collector.report(collector)
+      assert_in_delta drift_ms, expected_ms, 5
+    end
+  end
+
+  test "audio samples change nothing under markers numbering", ctx do
+    {:ok, collector} = Collector.start_link([{Numbers, []}, {Metric.Frames, []}])
+    Collector.record(collector, {:numbering, :markers, nil})
+    before = Collector.report(collector)
+    observe_audio(collector, ctx.signal)
+    Collector.record(collector, :video_stream_ended)
+
+    assert Collector.report(collector) == before
+  end
+
+  test "audio samples arriving after the stream ended are ignored", ctx do
+    collector = start_frames_collector()
+    record_fingerprinted_stream(collector, [], [], ctx.descriptors)
+    Collector.record(collector, :video_stream_ended)
+    observe_audio(collector, ctx.signal)
+
+    assert %{missing: %{count: nil}} = frames_audio(collector)
   end
 end

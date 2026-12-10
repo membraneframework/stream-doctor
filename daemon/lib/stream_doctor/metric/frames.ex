@@ -47,7 +47,7 @@ defmodule StreamDoctor.Metric.Frames do
   end
 
   @impl true
-  def record({:video_numbering, method, _references}, state) do
+  def record({:numbering, method, _references}, state) do
     %{state | method: method}
   end
 

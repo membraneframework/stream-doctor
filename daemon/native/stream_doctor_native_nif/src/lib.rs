@@ -1,6 +1,7 @@
 use rustler::{Atom, Binary, Env, NewBinary, Resource, ResourceArc};
 use std::sync::{Mutex, RwLock};
 use stream_doctor_native::DecodingError;
+use stream_doctor_native::audio_fingerprint::{Describer, Listener, Params};
 use stream_doctor_native::bar::{self, Bar, BarError};
 use stream_doctor_native::frame_matcher::{FrameMatcher, References};
 use stream_doctor_native::picture;
@@ -37,6 +38,19 @@ struct MatcherResource {
 
 #[rustler::resource_impl]
 impl Resource for MatcherResource {}
+
+struct AudioDescriberResource(Mutex<Describer>);
+
+#[rustler::resource_impl]
+impl Resource for AudioDescriberResource {}
+
+struct AudioListenerResource {
+    listener: Mutex<Listener>,
+    references: ResourceArc<ReferencesResource>,
+}
+
+#[rustler::resource_impl]
+impl Resource for AudioListenerResource {}
 
 fn copy<'a>(env: Env<'a>, bytes: &[u8]) -> NewBinary<'a> {
     let mut out = NewBinary::new(env, bytes.len());
@@ -185,6 +199,93 @@ fn matcher_observe(matcher: &MatcherResource, wide: Binary, tag: i64) -> Vec<(i6
 fn matcher_finish(matcher: &MatcherResource) -> Vec<(i64, u64)> {
     let references = matcher.references.0.read().unwrap();
     matcher.matcher.lock().unwrap().finish(&references)
+}
+
+fn pcm_samples(pcm: &[u8]) -> Vec<i16> {
+    assert!(
+        pcm.len().is_multiple_of(2),
+        "s16le audio must have an even byte count, got {}",
+        pcm.len()
+    );
+    pcm.as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| i16::from_le_bytes(*pair))
+        .collect()
+}
+
+fn descriptors<'a>(env: Env<'a>, items: Vec<(u64, Vec<u8>)>) -> Vec<(u64, Binary<'a>)> {
+    items
+        .into_iter()
+        .map(|(index, bytes)| (index, copy(env, &bytes).into()))
+        .collect()
+}
+
+#[rustler::nif]
+fn audio_references_new() -> ResourceArc<ReferencesResource> {
+    ResourceArc::new(ReferencesResource(RwLock::new(
+        Params::default().references(),
+    )))
+}
+
+#[rustler::nif]
+fn audio_describer_new() -> ResourceArc<AudioDescriberResource> {
+    ResourceArc::new(AudioDescriberResource(Mutex::new(Describer::new(
+        Params::default(),
+    ))))
+}
+
+#[rustler::nif(schedule = "DirtyCpu")]
+fn audio_describer_push<'a>(
+    env: Env<'a>,
+    describer: &AudioDescriberResource,
+    pcm: Binary<'a>,
+) -> Vec<(u64, Binary<'a>)> {
+    let samples = pcm_samples(pcm.as_slice());
+    descriptors(env, describer.0.lock().unwrap().push(&samples))
+}
+
+#[rustler::nif(schedule = "DirtyCpu")]
+fn audio_describer_finish<'a>(
+    env: Env<'a>,
+    describer: &AudioDescriberResource,
+) -> Vec<(u64, Binary<'a>)> {
+    descriptors(env, describer.0.lock().unwrap().finish())
+}
+
+#[rustler::nif]
+fn audio_listener_new(
+    references: ResourceArc<ReferencesResource>,
+) -> ResourceArc<AudioListenerResource> {
+    ResourceArc::new(AudioListenerResource {
+        listener: Mutex::new(Listener::new(Params::default())),
+        references,
+    })
+}
+
+#[rustler::nif(schedule = "DirtyCpu")]
+fn audio_listener_push(listener: &AudioListenerResource, pcm: Binary) -> Vec<(u64, f64)> {
+    let samples = pcm_samples(pcm.as_slice());
+    let references = listener.references.0.read().unwrap();
+    let numbered = listener
+        .listener
+        .lock()
+        .unwrap()
+        .push(&references, &samples);
+    numbered
+        .into_iter()
+        .map(|n| (n.symbol, n.position))
+        .collect()
+}
+
+#[rustler::nif(schedule = "DirtyCpu")]
+fn audio_listener_finish(listener: &AudioListenerResource) -> Vec<(u64, f64)> {
+    let references = listener.references.0.read().unwrap();
+    let numbered = listener.listener.lock().unwrap().finish(&references);
+    numbered
+        .into_iter()
+        .map(|n| (n.symbol, n.position))
+        .collect()
 }
 
 rustler::init!("Elixir.StreamDoctor.Native");

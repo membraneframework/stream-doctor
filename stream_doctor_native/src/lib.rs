@@ -1,6 +1,8 @@
+pub mod audio_fingerprint;
 pub mod bar;
 pub mod frame_matcher;
 pub mod picture;
+pub mod spectrum;
 pub mod tone;
 pub mod wide_thumbnail;
 use bitvec::prelude::*;

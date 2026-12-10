@@ -10,6 +10,7 @@ defmodule StreamDoctor.Streamer.Input.File do
 
   alias Membrane.{AAC, H264, H265, MP4, Pad, RawAudio, RawVideo, Transcoder}
   alias StreamDoctor.BufferTap
+  alias StreamDoctor.Probe.Audio.Describer
   alias StreamDoctor.Probe.Video.FrameMatcher
   alias StreamDoctor.Streamer.Output.RTMP
 
@@ -26,13 +27,19 @@ defmodule StreamDoctor.Streamer.Input.File do
 
   @doc """
   Builders that leave the encoded tracks as they are, and the spec that decodes a copy of the
-  video to describe its frames to `notify`.
+  video and audio to describe them to `notify`.
   """
   @spec passthrough([{term(), struct()}], pid() | nil) ::
           {%{optional(RTMP.kind()) => Membrane.ChildrenSpec.t()}, [Membrane.ChildrenSpec.t()]}
   def passthrough(tracks, notify) do
     builders = collect(tracks, &passthrough_track/3)
-    {builders, if(builders[:video], do: [describe_video(notify)], else: [])}
+
+    describe =
+      for {kind, describe} <- [video: &describe_video/1, audio: &describe_audio/1],
+          builders[kind],
+          do: describe.(notify)
+
+    {builders, describe}
   end
 
   defp collect(tracks, track_fun) do
@@ -73,9 +80,14 @@ defmodule StreamDoctor.Streamer.Input.File do
   defp track(:audio, track_id, _format) do
     get_child(:demuxer)
     |> via_out(Pad.ref(:output, track_id))
-    |> child(:aac_parser, AAC.Parser)
-    |> child(:audio_decoder, %Transcoder{output_stream_format: RawAudio})
-    |> child(:audio_converter, %Membrane.FFmpeg.SWResample.Converter{
+    |> decode_audio(:track)
+  end
+
+  defp decode_audio(builder, name) do
+    builder
+    |> child({:aac_parser, name}, AAC.Parser)
+    |> child({:audio_decoder, name}, %Transcoder{output_stream_format: RawAudio})
+    |> child({:audio_converter, name}, %Membrane.FFmpeg.SWResample.Converter{
       output_stream_format: %RawAudio{sample_format: :s16le, channels: 1, sample_rate: 48_000}
     })
   end
@@ -94,6 +106,8 @@ defmodule StreamDoctor.Streamer.Input.File do
   defp passthrough_track(:audio, track_id, _format) do
     get_child(:demuxer)
     |> via_out(Pad.ref(:output, track_id))
+    |> child(:audio_tee, Membrane.Tee.Parallel)
+    |> via_out(Pad.ref(:output, :sent))
     |> child(:aac_parser, %AAC.Parser{out_encapsulation: :none})
   end
 
@@ -104,6 +118,13 @@ defmodule StreamDoctor.Streamer.Input.File do
     |> via_in(:input, auto_demand_size: @raw_video_frames_autodemand_size)
     |> child(:video_description_tap, description_tap(notify))
     |> child(:video_discard, Membrane.Fake.Sink)
+  end
+
+  defp describe_audio(notify) do
+    get_child(:audio_tee)
+    |> via_out(Pad.ref(:output, :decoded))
+    |> decode_audio(:described)
+    |> child(:audio_describer, %Describer{notify: notify})
   end
 
   defp description_tap(notify) do
