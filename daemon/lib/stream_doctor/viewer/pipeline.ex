@@ -7,7 +7,7 @@ defmodule StreamDoctor.Viewer.Pipeline do
 
   use Membrane.Pipeline
 
-  alias Membrane.{AAC, H264, HTTPAdaptiveStream, RawAudio, RawVideo}
+  alias Membrane.{AAC, H264, HTTPAdaptiveStream, RawAudio, RawVideo, RemoteStream}
 
   @spec start_link(keyword()) :: Membrane.Pipeline.on_start()
   def start_link(opts) do
@@ -66,12 +66,13 @@ defmodule StreamDoctor.Viewer.Pipeline do
     {[], state}
   end
 
-  defp track_spec({:video_output, _format}, state) do
+  defp track_spec({:video_output, format}, state) do
     get_child(:hls_source)
     |> via_out(:video_output)
     |> child(:segment_tap, %StreamDoctor.BufferTap{
       on_buffer: fn buffer, _info -> report_segment(buffer, state.collector) end
     })
+    |> align_access_units(format)
     |> child(:video_parser, %H264.Parser{
       output_alignment: :au,
       output_stream_structure: :annexb
@@ -102,6 +103,11 @@ defmodule StreamDoctor.Viewer.Pipeline do
       collector: state.collector
     })
   end
+
+  defp align_access_units(builder, %RemoteStream{content_format: H264}),
+    do: child(builder, :access_unit_aligner, StreamDoctor.Viewer.AccessUnitAligner)
+
+  defp align_access_units(builder, _format), do: builder
 
   defp report_segment(%{pts: pts, metadata: %{hls_segment_number: segment}}, collector) do
     StreamDoctor.Collector.record(collector, {:video_chunk_received, segment, pts})
