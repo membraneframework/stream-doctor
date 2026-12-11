@@ -14,7 +14,7 @@ defmodule StreamDoctor.Streamer.Input.SyntheticTest do
   @frames_per_buffer 1024
 
   defp audio_track(settings) do
-    {:ok, {:synthetic, config}} = Input.parse(%{"synthetic" => settings})
+    {:ok, %{source: {:synthetic, config}}} = Input.parse(%{"synthetic" => settings})
     config |> Synthetic.tracks() |> Map.fetch!(:audio)
   end
 

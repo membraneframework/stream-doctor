@@ -127,6 +127,15 @@ The stream carries markers in both audio and video that identify each moment
 of the source. Because a viewer can recover the original position from what
 it receives, it can measure exactly what the pipeline did to the stream.
 
+`method` chooses how the streamer identifies its frames: `"markers"` (the
+default) draws the markers described above. `"fingerprint"` adds no markers,
+so the stream is left as the source made it, and the daemon instead describes
+each video frame it sends by a small thumbnail.
+A file sent with `"fingerprint"` is not re-encoded, so it reaches RTMP as you
+encoded it; an H.265 file needs `"markers"`, which re-encodes it as H.264.
+It takes a file, a synthetic input is always sent with markers:
+`{ file: "clip.mp4", method: "fingerprint" }`.
+
 A synthetic input needs no media of your own: the daemon generates both tracks
 and marks them. `{ synthetic: {} }` gives 640x360 at 30 fps, 48 kHz mono AAC,
 and a stream that never ends.

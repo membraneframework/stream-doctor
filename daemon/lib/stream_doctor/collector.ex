@@ -6,6 +6,8 @@ defmodule StreamDoctor.Collector do
   use GenServer
 
   alias StreamDoctor.Metric
+  alias StreamDoctor.Probe.Video.Bar
+  alias StreamDoctor.Probe.Video.FrameMatcher
 
   @spec start_link([{module(), keyword()}]) :: GenServer.on_start()
   def start_link(metric_specs) do
@@ -24,17 +26,57 @@ defmodule StreamDoctor.Collector do
 
   @impl true
   def init(metric_specs) do
-    {:ok, Enum.map(metric_specs, fn {module, opts} -> {module, module.new(opts)} end)}
+    metrics = Enum.map(metric_specs, fn {module, opts} -> {module, module.new(opts)} end)
+    {:ok, %{metrics: metrics, numbering: :markers}}
   end
 
   @impl true
-  def handle_cast({:record, event}, metrics) do
-    {:noreply, Enum.map(metrics, fn {module, state} -> {module, module.record(event, state)} end)}
+  def handle_cast({:record, {:video_numbering, method, references} = event}, state) do
+    {:noreply, fold(%{state | numbering: numbering(method, references)}, event)}
   end
 
   @impl true
-  def handle_call(:report, _from, metrics) do
+  def handle_cast(
+        {:record, {:video_frame_observed, wide, pts}},
+        %{numbering: {:fingerprint, matcher}} = state
+      ) do
+    {:noreply, fold_numbered(state, FrameMatcher.observe(matcher, wide, pts))}
+  end
+
+  @impl true
+  def handle_cast({:record, :video_stream_ended}, %{numbering: {:fingerprint, matcher}} = state) do
+    {:noreply, fold_numbered(%{state | numbering: :finished}, FrameMatcher.finish(matcher))}
+  end
+
+  @impl true
+  def handle_cast({:record, {tag, _, _}}, %{numbering: numbering} = state)
+      when numbering != :markers and
+             tag in [:video_frame_received, :audio_symbol_received, :video_frame_observed] do
+    {:noreply, state}
+  end
+
+  @impl true
+  def handle_cast({:record, event}, state) do
+    {:noreply, fold(state, event)}
+  end
+
+  @impl true
+  def handle_call(:report, _from, %{metrics: metrics} = state) do
     {:reply, Map.new(metrics, fn {module, state} -> {module.name(), module.report(state)} end),
-     metrics}
+     state}
+  end
+
+  defp numbering(:markers, _references), do: :markers
+  defp numbering(:fingerprint, references), do: {:fingerprint, FrameMatcher.new(references)}
+
+  defp fold(state, event) do
+    metrics = Enum.map(state.metrics, fn {module, m} -> {module, module.record(event, m)} end)
+    %{state | metrics: metrics}
+  end
+
+  defp fold_numbered(state, decided) do
+    Enum.reduce(decided, state, fn {pts, sender_index}, state ->
+      fold(state, {:video_frame_received, rem(sender_index, Bar.max_frame()), pts})
+    end)
   end
 end

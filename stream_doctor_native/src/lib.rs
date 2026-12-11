@@ -1,6 +1,8 @@
 pub mod bar;
+pub mod frame_matcher;
 pub mod picture;
 pub mod tone;
+pub mod wide_thumbnail;
 use bitvec::prelude::*;
 
 #[derive(Debug, PartialEq)]
