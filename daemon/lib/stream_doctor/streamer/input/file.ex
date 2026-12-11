@@ -28,7 +28,7 @@ defmodule StreamDoctor.Streamer.Input.File do
   Builders that leave the encoded tracks as they are, and the spec that decodes a copy of the
   video to describe its frames to `notify`.
   """
-  @spec passthrough([{term(), struct()}], pid() | nil) ::
+  @spec passthrough([{term(), struct()}], pid()) ::
           {%{optional(RTMP.kind()) => Membrane.ChildrenSpec.t()}, [Membrane.ChildrenSpec.t()]}
   def passthrough(tracks, notify) do
     builders = collect(tracks, &passthrough_track/3)

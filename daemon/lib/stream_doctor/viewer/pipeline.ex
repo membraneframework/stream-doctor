@@ -2,7 +2,7 @@ defmodule StreamDoctor.Viewer.Pipeline do
   @moduledoc """
   Reads HLS playlist and decodes markers.
 
-  Options: `:url`, `:collector`.
+  Options: `:url`, `:collector`, `:describe_frames?`.
   """
 
   use Membrane.Pipeline
@@ -18,6 +18,7 @@ defmodule StreamDoctor.Viewer.Pipeline do
   def handle_init(_ctx, opts) do
     state = %{
       collector: Keyword.get(opts, :collector),
+      describe_frames?: Keyword.get(opts, :describe_frames?, true),
       awaiting_tracks: nil
     }
 
@@ -79,7 +80,7 @@ defmodule StreamDoctor.Viewer.Pipeline do
     |> child(:video_decoder, Membrane.H264.FFmpeg.Decoder)
     |> child(:video_tap, %StreamDoctor.BufferTap{
       on_buffer: fn buffer, %{stream_format: format} ->
-        report_picture(buffer, format, state.collector)
+        report_picture(buffer, format, state)
       end
     })
     |> child(:video_marker_decoder, %StreamDoctor.Probe.Video.MarkerDecoder{
@@ -107,12 +108,14 @@ defmodule StreamDoctor.Viewer.Pipeline do
     StreamDoctor.Collector.record(collector, {:video_chunk_received, segment, pts})
   end
 
-  defp report_picture(buffer, %RawVideo{width: width, height: height}, collector) do
+  defp report_picture(buffer, %RawVideo{width: width, height: height}, state) do
     black? = StreamDoctor.Native.video_black?(buffer.payload, width, height)
-    StreamDoctor.Collector.record(collector, {:video_picture_received, black?, buffer.pts})
+    StreamDoctor.Collector.record(state.collector, {:video_picture_received, black?, buffer.pts})
 
-    wide = StreamDoctor.Probe.Video.FrameMatcher.describe(buffer.payload, width, height)
-    StreamDoctor.Collector.record(collector, {:video_frame_observed, wide, buffer.pts})
+    if state.describe_frames? do
+      wide = StreamDoctor.Probe.Video.FrameMatcher.describe(buffer.payload, width, height)
+      StreamDoctor.Collector.record(state.collector, {:video_frame_observed, wide, buffer.pts})
+    end
   end
 
   defp report_samples(buffer, collector) do

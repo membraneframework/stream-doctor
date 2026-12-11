@@ -164,10 +164,9 @@ export interface FrameFaults {
 
 export interface FrameSequence {
   status: MetricStatus;
-  method: "markers";
+  method: Method;
   video: FrameFaults;
   audio: FrameFaults;
-  method: Method;
 }
 
 /** How long a frame takes to become downloadable. */

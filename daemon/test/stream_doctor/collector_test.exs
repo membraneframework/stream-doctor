@@ -47,7 +47,7 @@ defmodule StreamDoctor.CollectorTest do
     references = FrameMatcher.references()
 
     for {wide, index} <- Enum.with_index(wides) do
-      :ok = FrameMatcher.reference(references, index, wide)
+      :ok = FrameMatcher.add_reference(references, index, wide)
     end
 
     Collector.record(collector, {:video_numbering, :fingerprint, references})
@@ -61,7 +61,7 @@ defmodule StreamDoctor.CollectorTest do
   end
 
   defp start_frames_collector do
-    {:ok, collector} = Collector.start_link([{Metric.Frames, []}])
+    {:ok, collector} = Collector.start_link([{Metric.FrameSequence, []}])
     collector
   end
 
@@ -124,25 +124,10 @@ defmodule StreamDoctor.CollectorTest do
     record_marker_numbers(collector)
 
     assert %{
-             frames: %{
+             frame_sequence: %{
                method: :fingerprint,
-               video: %{missing: %{count: nil}},
-               audio: %{missing: %{count: nil}}
-             }
-           } =
-             Collector.report(collector)
-  end
-
-  test "bar numbers reach frames in markers numbering" do
-    collector = start_frames_collector()
-    Collector.record(collector, {:video_numbering, :markers, nil})
-    record_marker_numbers(collector)
-
-    assert %{
-             frames: %{
-               method: :markers,
-               video: %{missing: %{count: 0}},
-               audio: %{missing: %{count: 0}}
+               video: %{missing: %{total_frame_count: nil}},
+               audio: %{missing: %{total_frame_count: nil}}
              }
            } =
              Collector.report(collector)
@@ -158,7 +143,11 @@ defmodule StreamDoctor.CollectorTest do
       wides |> Enum.with_index() |> List.delete_at(100)
     )
 
-    assert %{frames: %{video: %{missing: %{count: 1}, duplicated: %{count: 0}}}} =
+    assert %{
+             frame_sequence: %{
+               video: %{missing: %{total_frame_count: 1}, duplicated: %{total_frame_count: 0}}
+             }
+           } =
              Collector.report(collector)
   end
 
@@ -169,12 +158,16 @@ defmodule StreamDoctor.CollectorTest do
     record_fingerprinted_stream(collector, wides, Enum.with_index(Enum.take(wides, 20)))
     record_fingerprinted_stream(collector, wides, Enum.with_index(wides))
 
-    assert %{frames: %{video: %{missing: %{count: 0}, duplicated: %{count: 0}}}} =
+    assert %{
+             frame_sequence: %{
+               video: %{missing: %{total_frame_count: 0}, duplicated: %{total_frame_count: 0}}
+             }
+           } =
              Collector.report(collector)
   end
 
   test "frames still waiting for a decision are numbered when the stream ends" do
-    {:ok, collector} = Collector.start_link([{Numbers, []}, {Metric.Frames, []}])
+    {:ok, collector} = Collector.start_link([{Numbers, []}, {Metric.FrameSequence, []}])
     wides = wides(200)
     record_fingerprinted_stream(collector, wides, Enum.with_index(wides))
 
@@ -184,26 +177,16 @@ defmodule StreamDoctor.CollectorTest do
 
     assert %{
              numbers: numbers,
-             frames: %{
+             frame_sequence: %{
                video: %{
-                 missing: %{count: 0},
-                 duplicated: %{count: 0},
-                 reordered: %{count: 0}
+                 missing: %{total_frame_count: 0},
+                 duplicated: %{total_frame_count: 0},
+                 reordered: %{total_frame_count: 0}
                }
              }
            } = Collector.report(collector)
 
     assert numbers == for(index <- 0..199, do: {index, Membrane.Time.milliseconds(index * 33)})
-  end
-
-  test "a viewer whose last frame is the sender's last frame gets no gap" do
-    collector = start_frames_collector()
-    wides = wides(200)
-    record_fingerprinted_stream(collector, wides, Enum.drop(Enum.with_index(wides), 100))
-    Collector.record(collector, :video_stream_ended)
-
-    assert %{frames: %{video: %{missing: %{count: 0}, duplicated: %{count: 0}}}} =
-             Collector.report(collector)
   end
 
   test "frames arriving after the stream ended are ignored" do

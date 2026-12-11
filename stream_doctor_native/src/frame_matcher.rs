@@ -8,7 +8,7 @@ use crate::wide_thumbnail::{WIDE_HEIGHT, WIDE_WIDTH};
 use std::collections::VecDeque;
 
 const WIDE_LEN: usize = WIDE_WIDTH * WIDE_HEIGHT;
-const RING_FRAMES: usize = 4096;
+const RING_FRAMES: usize = 2048;
 const START_FRAMES: usize = 30;
 const WINDOW: usize = 33;
 const WINDOW_BEFORE: i64 = 16;
@@ -447,6 +447,12 @@ mod tests {
     fn the_start_is_found_when_the_viewer_begins_in_the_middle() {
         let viewer: Vec<u64> = (100..250).collect();
         assert_eq!(decode(&references(300), &viewer), viewer);
+    }
+
+    #[test]
+    fn the_start_is_found_after_the_ring_wraps() {
+        let viewer: Vec<u64> = (2500..2900).collect();
+        assert_eq!(decode(&references(3000), &viewer), viewer);
     }
 
     #[test]

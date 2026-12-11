@@ -234,7 +234,7 @@ defmodule StreamDoctor.Server do
 
       viewer ->
         Collector.record(viewer.collector, event)
-        {:noreply, put_in(state.viewers[id], start_receiving(viewer, event))}
+        {:noreply, put_in(state.viewers[id], start_receiving(viewer, event, state.streamer))}
     end
   end
 
@@ -258,10 +258,18 @@ defmodule StreamDoctor.Server do
     end
   end
 
-  defp start_receiving(%{status: :waiting_for_playlist} = viewer, {:first_frame_arrived, _at}) do
+  defp start_receiving(
+         %{status: :waiting_for_playlist} = viewer,
+         {:first_frame_arrived, _at},
+         streamer
+       ) do
     describe_playlist(viewer)
 
-    pipeline = {StreamDoctor.Viewer.Pipeline, url: viewer.hls_url, collector: viewer.collector}
+    pipeline =
+      {StreamDoctor.Viewer.Pipeline,
+       url: viewer.hls_url,
+       collector: viewer.collector,
+       describe_frames?: describe_frames?(streamer)}
 
     restarts = [
       max_restarts: Application.fetch_env!(:stream_doctor, :viewer_restarts),
@@ -274,7 +282,10 @@ defmodule StreamDoctor.Server do
     %{viewer | pipeline: pid, status: :receiving}
   end
 
-  defp start_receiving(viewer, _event), do: viewer
+  defp start_receiving(viewer, _event, _streamer), do: viewer
+
+  defp describe_frames?(%{status: :streaming, input: %{method: :markers}}), do: false
+  defp describe_frames?(_streamer), do: true
 
   defp start_child(spec) do
     spec = Supervisor.child_spec(spec, restart: :temporary)
@@ -381,7 +392,7 @@ defmodule StreamDoctor.Server do
       Enum.split_while(streamer.held, fn {index, _wide} -> index <= streamer.last_sent end)
 
     for {index, wide} <- released do
-      :ok = FrameMatcher.reference(streamer.references, index, wide)
+      :ok = FrameMatcher.add_reference(streamer.references, index, wide)
     end
 
     %{streamer | held: held}

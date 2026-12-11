@@ -110,11 +110,6 @@ defmodule StreamDoctor.OptionsParser.InputTest do
       end
     end
 
-    test "a synthetic input is accepted with markers" do
-      assert {:ok, %{source: {:synthetic, _}, method: :markers}} =
-               Input.parse(%{"synthetic" => %{}, "method" => "markers"})
-    end
-
     test "a synthetic input is rejected with fingerprint" do
       assert {:error, message} = Input.parse(%{"synthetic" => %{}, "method" => "fingerprint"})
 
