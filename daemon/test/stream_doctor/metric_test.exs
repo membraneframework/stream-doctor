@@ -47,8 +47,12 @@ defmodule StreamDoctor.MetricTest do
       assert %{
                status: :measured,
                video_frame_duration_ms: 40,
-               audio_ahead_ms: %{min: 0, median: 0, max: 0},
-               recent_samples_ms: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+               audio_ahead_ms: %{
+                 min: 0,
+                 median: 0,
+                 max: 0,
+                 recent: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+               }
              } = desync(av_events(130))
     end
 
@@ -76,7 +80,7 @@ defmodule StreamDoctor.MetricTest do
       assert %{status: :waiting, audio_ahead_ms: nil} = desync(video_recv(0..50))
       assert %{status: :waiting, audio_ahead_ms: nil} = desync(audio_recv(0..50))
 
-      assert %{status: :waiting, recent_samples_ms: []} =
+      assert %{status: :waiting, audio_ahead_ms: nil} =
                desync(audio_recv(0..50) ++ video_recv(0..50))
     end
   end
@@ -522,8 +526,7 @@ defmodule StreamDoctor.MetricTest do
 
       measured = %{
         status: :measured,
-        latency_ms: %{min: 500, median: 500, max: 500, avg: 500.0, std_dev: 0.0},
-        recent_samples_ms: [500]
+        latency_ms: %{min: 500, median: 500, max: 500, avg: 500.0, std_dev: 0.0, recent: [500]}
       }
 
       assert latency(frame(60, 37, 2500) ++ [listed]) == measured
@@ -538,7 +541,7 @@ defmodule StreamDoctor.MetricTest do
           frame(59, 37, 2460) ++
           frame(120, 38, 4500) ++ [{:segment_available, 38, 5100}]
 
-      assert %{latency_ms: %{median: 600}, recent_samples_ms: [500, 600]} = latency(events)
+      assert %{latency_ms: %{median: 600, recent: [500, 600]}} = latency(events)
     end
 
     test "a frame is matched to its segment by PTS, not by the order of arrival" do
@@ -552,7 +555,7 @@ defmodule StreamDoctor.MetricTest do
         {:segment_available, 37, 3000}
       ]
 
-      assert %{recent_samples_ms: [500]} = latency(events)
+      assert %{latency_ms: %{recent: [500]}} = latency(events)
     end
 
     test "a segment that was only listed or only decoded yields no sample" do
@@ -560,8 +563,7 @@ defmodule StreamDoctor.MetricTest do
 
       assert latency(events) == %{
                status: :waiting,
-               latency_ms: nil,
-               recent_samples_ms: []
+               latency_ms: nil
              }
     end
 
@@ -577,7 +579,7 @@ defmodule StreamDoctor.MetricTest do
           [{:segment_available, 37, 3000}] ++
           frame(60, 52, 42_500) ++ [{:segment_available, 52, 43_200}]
 
-      assert %{recent_samples_ms: [500, 700]} = latency(events)
+      assert %{latency_ms: %{recent: [500, 700]}} = latency(events)
     end
 
     test "the median covers every segment, the latest samples only the newest" do
@@ -586,8 +588,14 @@ defmodule StreamDoctor.MetricTest do
 
       report = latency(segments)
 
-      assert report.recent_samples_ms == Enum.to_list(51..60)
-      assert report.latency_ms == %{min: 1, median: 31, max: 60, avg: 30.5, std_dev: 17.3}
+      assert report.latency_ms == %{
+               min: 1,
+               median: 31,
+               max: 60,
+               avg: 30.5,
+               std_dev: 17.3,
+               recent: Enum.to_list(51..60)
+             }
     end
   end
 
@@ -603,8 +611,7 @@ defmodule StreamDoctor.MetricTest do
                failed: 0,
                timeouts: 0,
                http_statuses: %{},
-               response_ms: nil,
-               recent_samples_ms: []
+               response_ms: nil
              }
     end
 
@@ -621,8 +628,14 @@ defmodule StreamDoctor.MetricTest do
                failed: 1,
                timeouts: 0,
                http_statuses: %{200 => 2, 404 => 1},
-               response_ms: %{min: 10, max: 30, median: 20, avg: 20.0, std_dev: 8.2},
-               recent_samples_ms: [10, 30, 20]
+               response_ms: %{
+                 min: 10,
+                 max: 30,
+                 median: 20,
+                 avg: 20.0,
+                 std_dev: 8.2,
+                 recent: [10, 30, 20]
+               }
              }
     end
 
@@ -639,8 +652,14 @@ defmodule StreamDoctor.MetricTest do
                failed: 2,
                timeouts: 1,
                http_statuses: %{200 => 1},
-               response_ms: %{min: 10, max: 10, median: 10, avg: 10.0, std_dev: 0.0},
-               recent_samples_ms: [10]
+               response_ms: %{
+                 min: 10,
+                 max: 10,
+                 median: 10,
+                 avg: 10.0,
+                 std_dev: 0.0,
+                 recent: [10]
+               }
              }
     end
 
@@ -654,8 +673,15 @@ defmodule StreamDoctor.MetricTest do
       report = requests(Enum.map(1..60, &{:playlist_requested, 200, &1}))
 
       assert report.requests == 60
-      assert report.recent_samples_ms == Enum.to_list(51..60)
-      assert report.response_ms == %{min: 1, max: 60, median: 31, avg: 30.5, std_dev: 17.3}
+
+      assert report.response_ms == %{
+               min: 1,
+               max: 60,
+               median: 31,
+               avg: 30.5,
+               std_dev: 17.3,
+               recent: Enum.to_list(51..60)
+             }
     end
 
     test "the report encodes to JSON" do
@@ -678,8 +704,7 @@ defmodule StreamDoctor.MetricTest do
                target_duration_ms: nil,
                current_age_ms: nil,
                age_ms: nil,
-               stale: 0,
-               recent_samples_ms: []
+               stale: 0
              }
     end
 
@@ -690,9 +715,15 @@ defmodule StreamDoctor.MetricTest do
                status: :measured,
                target_duration_ms: 2000,
                current_age_ms: 900,
-               age_ms: %{min: 2100, max: 2100, median: 2100, avg: 2100.0, std_dev: 0.0},
-               stale: 0,
-               recent_samples_ms: [2100]
+               age_ms: %{
+                 min: 2100,
+                 max: 2100,
+                 median: 2100,
+                 avg: 2100.0,
+                 std_dev: 0.0,
+                 recent: [2100]
+               },
+               stale: 0
              }
     end
 
@@ -704,15 +735,14 @@ defmodule StreamDoctor.MetricTest do
         read(4000, {5, 2000})
       ]
 
-      assert %{status: :waiting, stale: 1, current_age_ms: 4000, recent_samples_ms: []} =
-               age(events)
+      assert %{status: :waiting, stale: 1, current_age_ms: 4000, age_ms: nil} = age(events)
 
-      assert %{stale: 2, current_age_ms: 3500, age_ms: %{max: 4500}, recent_samples_ms: [4500]} =
+      assert %{stale: 2, current_age_ms: 3500, age_ms: %{max: 4500, recent: [4500]}} =
                age(events ++ [read(4500, {6, 2000}), read(8000, {6, 2000})])
     end
 
     test "a stall nobody read the playlist during is counted when the segment shows up" do
-      assert %{stale: 1, current_age_ms: 0, recent_samples_ms: [9000]} =
+      assert %{stale: 1, current_age_ms: 0, age_ms: %{recent: [9000]}} =
                age([read(0, {5, 2000}), read(9000, {6, 2000})])
     end
 
@@ -731,8 +761,14 @@ defmodule StreamDoctor.MetricTest do
     test "age_ms covers every segment, the latest samples only the newest" do
       events = Enum.map(0..20, &read(&1 * &1, {&1, 2000}))
 
-      assert age(events).recent_samples_ms == Enum.map(11..20, &(2 * &1 - 1))
-      assert age(events).age_ms == %{min: 1, max: 39, median: 21, avg: 20.0, std_dev: 11.5}
+      assert age(events).age_ms == %{
+               min: 1,
+               max: 39,
+               median: 21,
+               avg: 20.0,
+               std_dev: 11.5,
+               recent: Enum.map(11..20, &(2 * &1 - 1))
+             }
     end
   end
 

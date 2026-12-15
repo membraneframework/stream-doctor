@@ -5,13 +5,12 @@ defmodule StreamDoctor.Metric.PlaylistAge do
   Measures how long the media playlist goes without listing a new segment, against the target
   duration it declares. The age is counted from when watching began, and stops at `EXT-X-ENDLIST`.
 
-  Returns a report with six fields:
+  Returns a report with five fields:
     * `status` - `:waiting` until a second segment appears, `:measured` from then on
     * `target_duration_ms` - the `EXT-X-TARGETDURATION` of the newest playlist read
     * `current_age_ms` - how long ago the newest segment appeared, as of the last reload
-    * `age_ms` - the `min`, `max`, `median`, `avg` and `std_dev` age at which every segment appeared
+    * `age_ms` - the `min`, `max`, `median`, `avg`, `std_dev` and the #{@evidence} `recent` (oldest first) age at which every segment appeared
     * `stale` - how many times the age went past one and a half target durations
-    * `recent_samples_ms` - the ages at which the #{@evidence} newest segments appeared, oldest first
   """
 
   @behaviour StreamDoctor.Metric
@@ -90,9 +89,8 @@ defmodule StreamDoctor.Metric.PlaylistAge do
       status: if(state.samples == [], do: :waiting, else: :measured),
       target_duration_ms: state.target_ms,
       current_age_ms: state.age_ms,
-      age_ms: Distribution.summary(state.ages),
-      stale: state.stale,
-      recent_samples_ms: Enum.reverse(state.samples)
+      age_ms: Distribution.summary_with_recent(state.ages, Enum.reverse(state.samples)),
+      stale: state.stale
     }
   end
 

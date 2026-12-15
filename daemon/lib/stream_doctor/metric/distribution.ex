@@ -76,6 +76,25 @@ defmodule StreamDoctor.Metric.Distribution do
     summary(distribution)
   end
 
+  @doc "Like `summary/1`, with the `recent` samples added to it."
+  @spec summary_with_recent(t(), [integer()]) ::
+          %{
+            min: integer(),
+            max: integer(),
+            median: integer(),
+            avg: float(),
+            std_dev: float(),
+            recent: [integer()]
+          }
+          | nil
+  def summary_with_recent(%__MODULE__{n: 0}, _recent) do
+    nil
+  end
+
+  def summary_with_recent(%__MODULE__{} = distribution, recent) do
+    Map.put(summary(distribution), :recent, recent)
+  end
+
   defp median(sorted, index) do
     Enum.reduce_while(sorted, 0, fn {value, count}, before ->
       if before + count > index, do: {:halt, value}, else: {:cont, before + count}

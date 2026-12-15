@@ -93,6 +93,7 @@ export interface Distribution {
   max: number;
   avg: number;
   std_dev: number;
+  recent: number[];
 }
 
 /** Whether the ingest accepted the RTMP publish, and how long after the streamer started. */
@@ -117,7 +118,6 @@ export interface Desync {
   status: MetricStatus;
   video_frame_duration_ms: number | null;
   audio_ahead_ms: Distribution | null;
-  recent_samples_ms: number[];
 }
 
 /** Time from the streamer starting to the first segment appearing; needs `addViewer()` before `startStreamer()`. */
@@ -169,7 +169,6 @@ export interface FrameSequence {
 export interface AvailabilityLatency {
   status: MetricStatus;
   latency_ms: Distribution | null;
-  recent_samples_ms: number[];
 }
 
 /** How the media playlist reloads were answered, counted once the playlist lists a segment. */
@@ -181,7 +180,6 @@ export interface PlaylistRequests {
   http_statuses: Record<string, number>;
   /** `null` until a reload is answered, even once `status` is `measured`. */
   response_ms: Distribution | null;
-  recent_samples_ms: number[];
 }
 
 /** How long the media playlist goes without a new segment; `stale` counts ages past 1.5 target durations. */
@@ -191,7 +189,6 @@ export interface PlaylistAge {
   current_age_ms: number | null;
   age_ms: Distribution | null;
   stale: number;
-  recent_samples_ms: number[];
 }
 
 /** How long faults of one kind lasted, in milliseconds. */
