@@ -8,9 +8,9 @@ defmodule StreamDoctor.Metric.FrameSequence do
 
   For example, if the viewer saw video frames 110, 112, 111, 113, 113, 117 the `video` report would be:
       %{
-        reordered: %{total_frame_count: 1, max_depth: 1, events: [%{frames: [112, 111, 113], depth: 1}]},
-        missing: %{total_frame_count: 3, max_in_a_row: 3, events: [%{frame: 114, count: 3}]},
-        duplicated: %{total_frame_count: 1, max_repeated: 1, events: [%{frame: 113, count: 1}]}
+        reordered: %{total_count: 1, max_depth: 1, events: [%{frames: [112, 111, 113], depth: 1}]},
+        missing: %{total_count: 3, max_in_a_row: 3, events: [%{frame: 114, count: 3}]},
+        duplicated: %{total_count: 1, max_repeated: 1, events: [%{frame: 113, count: 1}]}
       }
   """
 
@@ -71,9 +71,9 @@ defmodule StreamDoctor.Metric.FrameSequence do
       join: nil,
       open_permutation: nil,
       seen: MapSet.new(),
-      reordered: %{total_frame_count: 0, max_depth: 0, events: []},
-      missing: %{total_frame_count: 0, max_in_a_row: 0, events: []},
-      duplicated: %{total_frame_count: 0, max_repeated: 0, events: []}
+      reordered: %{total_count: 0, max_depth: 0, events: []},
+      missing: %{total_count: 0, max_in_a_row: 0, events: []},
+      duplicated: %{total_count: 0, max_repeated: 0, events: []}
     }
   end
 
@@ -89,9 +89,9 @@ defmodule StreamDoctor.Metric.FrameSequence do
 
   defp track_report(%{previous: nil}) do
     %{
-      reordered: %{total_frame_count: nil, max_depth: nil, events: nil},
-      missing: %{total_frame_count: nil, max_in_a_row: nil, events: nil},
-      duplicated: %{total_frame_count: nil, max_repeated: nil, events: nil}
+      reordered: %{total_count: nil, max_depth: nil, events: nil},
+      missing: %{total_count: nil, max_in_a_row: nil, events: nil},
+      duplicated: %{total_count: nil, max_repeated: nil, events: nil}
     }
   end
 
@@ -115,7 +115,7 @@ defmodule StreamDoctor.Metric.FrameSequence do
   defp record_descent(reordered, depth) do
     %{
       reordered
-      | total_frame_count: reordered.total_frame_count + 1,
+      | total_count: reordered.total_count + 1,
         max_depth: max(depth, reordered.max_depth)
     }
   end
@@ -164,7 +164,7 @@ defmodule StreamDoctor.Metric.FrameSequence do
 
     %{
       missing
-      | total_frame_count: missing.total_frame_count + 1,
+      | total_count: missing.total_count + 1,
         max_in_a_row: max(missing.max_in_a_row, List.last(events).count),
         events: events
     }
@@ -179,7 +179,7 @@ defmodule StreamDoctor.Metric.FrameSequence do
 
     %{
       duplicated
-      | total_frame_count: duplicated.total_frame_count + 1,
+      | total_count: duplicated.total_count + 1,
         max_repeated: max(duplicated.max_repeated, List.last(events).count),
         events: events
     }

@@ -142,17 +142,17 @@ export interface FrameReordering {
 export interface FrameFaults {
   reordered: {
     /** Frames numbered lower than the frame that arrived just before them. */
-    total_frame_count: number | null;
+    total_count: number | null;
     max_depth: number | null;
     events: FrameReordering[] | null;
   };
   missing: {
-    total_frame_count: number | null;
+    total_count: number | null;
     max_in_a_row: number | null;
     events: FrameRun[] | null;
   };
   duplicated: {
-    total_frame_count: number | null;
+    total_count: number | null;
     max_repeated: number | null;
     events: FrameRun[] | null;
   };

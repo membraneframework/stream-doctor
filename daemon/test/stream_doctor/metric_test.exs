@@ -97,16 +97,16 @@ defmodule StreamDoctor.MetricTest do
 
     test "frames arriving in order report no fault" do
       assert %{
-               reordered: %{total_frame_count: 0, max_depth: 0, events: []},
-               missing: %{total_frame_count: 0, max_in_a_row: 0, events: []},
-               duplicated: %{total_frame_count: 0, max_repeated: 0, events: []}
+               reordered: %{total_count: 0, max_depth: 0, events: []},
+               missing: %{total_count: 0, max_in_a_row: 0, events: []},
+               duplicated: %{total_count: 0, max_repeated: 0, events: []}
              } = video_order(frames(0..99))
     end
 
     test "a swapped pair counts once" do
       assert %{
                reordered: %{
-                 total_frame_count: 1,
+                 total_count: 1,
                  max_depth: 1,
                  events: [%{frames: [12, 11, 13], depth: 1}]
                }
@@ -117,7 +117,7 @@ defmodule StreamDoctor.MetricTest do
     test "a frame displaced over several others counts once, not once per frame it passed" do
       assert %{
                reordered: %{
-                 total_frame_count: 1,
+                 total_count: 1,
                  max_depth: 2,
                  events: [%{frames: [13, 11, 12, 14], depth: 2}]
                }
@@ -133,23 +133,23 @@ defmodule StreamDoctor.MetricTest do
     end
 
     test "a frame displaced over several others is late, not lost" do
-      assert %{missing: %{total_frame_count: 0, events: []}, duplicated: %{total_frame_count: 0}} =
+      assert %{missing: %{total_count: 0, events: []}, duplicated: %{total_count: 0}} =
                video_order(frames([10, 13, 11, 12, 14]))
     end
 
     test "gaps are not reordering" do
       assert %{
-               reordered: %{total_frame_count: 0},
-               missing: %{total_frame_count: 47, events: [%{frame: 3, count: 47}]}
+               reordered: %{total_count: 0},
+               missing: %{total_count: 47, events: [%{frame: 3, count: 47}]}
              } =
                video_order(frames([0, 1, 2, 50, 51]))
     end
 
     test "repeated numbers are not reordering" do
       assert %{
-               reordered: %{total_frame_count: 0},
+               reordered: %{total_count: 0},
                duplicated: %{
-                 total_frame_count: 2,
+                 total_count: 2,
                  events: [%{frame: 5, count: 1}, %{frame: 6, count: 1}]
                }
              } =
@@ -157,14 +157,14 @@ defmodule StreamDoctor.MetricTest do
     end
 
     test "a single missing frame is written as one number" do
-      assert %{missing: %{total_frame_count: 1, events: [%{frame: 2, count: 1}]}} =
+      assert %{missing: %{total_count: 1, events: [%{frame: 2, count: 1}]}} =
                video_order(frames([0, 1, 3, 4]))
     end
 
     test "separate outages are listed separately" do
       assert %{
                missing: %{
-                 total_frame_count: 15,
+                 total_count: 15,
                  max_in_a_row: 8,
                  events: [%{frame: 3, count: 7}, %{frame: 12, count: 8}]
                }
@@ -173,45 +173,45 @@ defmodule StreamDoctor.MetricTest do
     end
 
     test "a long outage is one run, not thousands of numbers" do
-      assert %{missing: %{total_frame_count: 4998, events: [%{frame: 2, count: 4998}]}} =
+      assert %{missing: %{total_count: 4998, events: [%{frame: 2, count: 4998}]}} =
                video_order(frames([0, 1, 5000]))
     end
 
     test "a hole still open when the stream ends is counted missing" do
-      assert %{missing: %{total_frame_count: 8, events: [%{frame: 12, count: 8}]}} =
+      assert %{missing: %{total_count: 8, events: [%{frame: 12, count: 8}]}} =
                video_order(frames([10, 11, 20]))
     end
 
     test "nothing below the first frame seen is missing" do
-      assert %{missing: %{total_frame_count: 0, events: []}} =
+      assert %{missing: %{total_count: 0, events: []}} =
                video_order(frames([100, 101, 102]))
     end
 
     test "a frame below the first one seen is a late join, not a duplicate" do
-      assert %{duplicated: %{total_frame_count: 0}, missing: %{total_frame_count: 0}} =
+      assert %{duplicated: %{total_count: 0}, missing: %{total_count: 0}} =
                video_order(frames([10, 11, 9, 12]))
     end
 
     test "a number far below the join does not move the join point" do
       assert %{
                duplicated: %{
-                 total_frame_count: 2,
+                 total_count: 2,
                  events: [%{frame: 3, count: 1}, %{frame: 4, count: 1}]
                },
-               missing: %{total_frame_count: 0}
+               missing: %{total_count: 0}
              } =
                video_order(frames([100, 101, 3, 4, 102]))
     end
 
     test "a frozen frame is one entry with many repeats" do
-      assert %{duplicated: %{total_frame_count: 3, events: [%{frame: 7, count: 3}]}} =
+      assert %{duplicated: %{total_count: 3, events: [%{frame: 7, count: 3}]}} =
                video_order(frames([7, 7, 7, 7, 8]))
     end
 
     test "two frames repeating different numbers of times keep their own counts" do
       assert %{
                duplicated: %{
-                 total_frame_count: 5,
+                 total_count: 5,
                  max_repeated: 3,
                  events: [%{frame: 5, count: 2}, %{frame: 6, count: 3}]
                }
@@ -222,7 +222,7 @@ defmodule StreamDoctor.MetricTest do
     test "the same number repeating after another frame starts a second run" do
       assert %{
                duplicated: %{
-                 total_frame_count: 3,
+                 total_count: 3,
                  events: [%{frame: 5, count: 1}, %{frame: 6, count: 1}, %{frame: 5, count: 1}]
                }
              } =
@@ -231,9 +231,9 @@ defmodule StreamDoctor.MetricTest do
 
     test "a replayed run shows up as duplicates and as one deep reordering" do
       assert %{
-               reordered: %{total_frame_count: 1, max_depth: 2},
+               reordered: %{total_count: 1, max_depth: 2},
                duplicated: %{
-                 total_frame_count: 3,
+                 total_count: 3,
                  events: [%{frame: 1, count: 1}, %{frame: 2, count: 1}, %{frame: 3, count: 1}]
                }
              } = video_order(frames([0, 1, 2, 3, 1, 2, 3, 4]))
@@ -241,14 +241,14 @@ defmodule StreamDoctor.MetricTest do
 
     test "a frame arriving after its gap settled is counted as a duplicate too" do
       assert %{
-               missing: %{total_frame_count: 78},
-               duplicated: %{total_frame_count: 1, events: [%{frame: 1, count: 1}]}
+               missing: %{total_count: 78},
+               duplicated: %{total_count: 1, events: [%{frame: 1, count: 1}]}
              } =
                video_order(frames([0, 40, 80, 1]))
     end
 
     test "a truncated list keeps the newest entries and still totals correctly" do
-      assert %{missing: %{total_frame_count: 88, max_in_a_row: 8, events: runs}} =
+      assert %{missing: %{total_count: 88, max_in_a_row: 8, events: runs}} =
                video_order(frames(Enum.flat_map(0..11, &[&1 * 10, &1 * 10 + 1])))
 
       assert length(runs) == 10
@@ -261,9 +261,9 @@ defmodule StreamDoctor.MetricTest do
       max = StreamDoctor.Probe.Video.Bar.max_frame()
 
       assert %{
-               reordered: %{total_frame_count: 0},
-               missing: %{total_frame_count: 0},
-               duplicated: %{total_frame_count: 0}
+               reordered: %{total_count: 0},
+               missing: %{total_count: 0},
+               duplicated: %{total_count: 0}
              } = video_order(frames(0..(max + 500)))
     end
 
@@ -273,7 +273,7 @@ defmodule StreamDoctor.MetricTest do
 
       assert %{
                reordered: %{
-                 total_frame_count: 1,
+                 total_count: 1,
                  max_depth: 1,
                  events: [%{frames: ^unwrapped, depth: 1}]
                }
@@ -284,21 +284,21 @@ defmodule StreamDoctor.MetricTest do
     test "a gap across the counter wrap is one run" do
       max = StreamDoctor.Probe.Video.Bar.max_frame()
 
-      assert %{missing: %{total_frame_count: 5, events: [%{frame: ^max, count: 5}]}} =
+      assert %{missing: %{total_count: 5, events: [%{frame: ^max, count: 5}]}} =
                video_order(frames([max - 2, max - 1, max + 5]))
     end
 
     test "a repeat across the counter wrap is still a duplicate" do
       max = StreamDoctor.Probe.Video.Bar.max_frame()
 
-      assert %{duplicated: %{total_frame_count: 1, events: [%{frame: ^max, count: 1}]}} =
+      assert %{duplicated: %{total_count: 1, events: [%{frame: ^max, count: 1}]}} =
                video_order(frames([max - 1, max, max, max + 1]))
     end
 
     test "decode order instead of display order shows up as a repeating permutation" do
       assert %{
                reordered: %{
-                 total_frame_count: 3,
+                 total_count: 3,
                  max_depth: 2,
                  events: [
                    %{frames: [3, 1, 2, 6], depth: 2},
@@ -321,8 +321,8 @@ defmodule StreamDoctor.MetricTest do
 
     test "the deepest descent is the one reported" do
       assert %{
-               reordered: %{total_frame_count: 2, max_depth: 50},
-               missing: %{total_frame_count: 117}
+               reordered: %{total_count: 2, max_depth: 50},
+               missing: %{total_count: 117}
              } =
                video_order(frames([100, 90, 200, 150, 210]))
     end
@@ -330,7 +330,7 @@ defmodule StreamDoctor.MetricTest do
     test "a frame without a pts still counts" do
       events = [{:video_frame_received, 7, nil}, {:video_frame_received, 9, nil}]
 
-      assert %{missing: %{total_frame_count: 1, events: [%{frame: 8, count: 1}]}} =
+      assert %{missing: %{total_count: 1, events: [%{frame: 8, count: 1}]}} =
                video_order(events)
     end
 
@@ -341,12 +341,12 @@ defmodule StreamDoctor.MetricTest do
 
     test "nothing is reported before the first frame" do
       assert %{
-               reordered: %{total_frame_count: nil, max_depth: nil, events: nil},
-               missing: %{total_frame_count: nil, max_in_a_row: nil, events: nil},
-               duplicated: %{total_frame_count: nil, max_repeated: nil, events: nil}
+               reordered: %{total_count: nil, max_depth: nil, events: nil},
+               missing: %{total_count: nil, max_in_a_row: nil, events: nil},
+               duplicated: %{total_count: nil, max_repeated: nil, events: nil}
              } = video_order([])
 
-      assert %{reordered: %{total_frame_count: nil}} = video_order([{:streamer_started, :missed}])
+      assert %{reordered: %{total_count: nil}} = video_order([{:streamer_started, :missed}])
     end
 
     test "audio and lifecycle events leave the report alone" do
@@ -359,9 +359,9 @@ defmodule StreamDoctor.MetricTest do
       ]
 
       assert %{
-               reordered: %{total_frame_count: 0},
-               missing: %{total_frame_count: 0},
-               duplicated: %{total_frame_count: 0}
+               reordered: %{total_count: 0},
+               missing: %{total_count: 0},
+               duplicated: %{total_count: 0}
              } = video_order(events)
     end
   end
@@ -376,26 +376,26 @@ defmodule StreamDoctor.MetricTest do
 
     test "symbols arriving in order report no fault" do
       assert %{
-               reordered: %{total_frame_count: 0, max_depth: 0, events: []},
-               missing: %{total_frame_count: 0, max_in_a_row: 0, events: []},
-               duplicated: %{total_frame_count: 0, max_repeated: 0, events: []}
+               reordered: %{total_count: 0, max_depth: 0, events: []},
+               missing: %{total_count: 0, max_in_a_row: 0, events: []},
+               duplicated: %{total_count: 0, max_repeated: 0, events: []}
              } = symbol_order(symbols(0..99))
     end
 
     test "the symbol counter wrapping is unwrapped, not read as loss" do
       max = StreamDoctor.Probe.Audio.Tone.max_symbol()
 
-      assert %{reordered: %{total_frame_count: 0}, missing: %{total_frame_count: 0}} =
+      assert %{reordered: %{total_count: 0}, missing: %{total_count: 0}} =
                symbol_order(symbols((max - 50)..(max + 50)))
     end
 
     test "a symbol that never arrived is reported missing" do
-      assert %{missing: %{total_frame_count: 1, events: [%{frame: 12, count: 1}]}} =
+      assert %{missing: %{total_count: 1, events: [%{frame: 12, count: 1}]}} =
                symbol_order(symbols([10, 11, 13, 14]))
     end
 
     test "a symbol arriving twice is reported duplicated" do
-      assert %{duplicated: %{total_frame_count: 1, events: [%{frame: 5, count: 1}]}} =
+      assert %{duplicated: %{total_count: 1, events: [%{frame: 5, count: 1}]}} =
                symbol_order(symbols([5, 6, 5]))
     end
 
@@ -409,17 +409,17 @@ defmodule StreamDoctor.MetricTest do
       ]
 
       assert %{
-               reordered: %{total_frame_count: 0},
-               missing: %{total_frame_count: 0},
-               duplicated: %{total_frame_count: 0}
+               reordered: %{total_count: 0},
+               missing: %{total_count: 0},
+               duplicated: %{total_count: 0}
              } = symbol_order(events)
     end
 
     test "nothing is reported before the first symbol" do
       assert %{
-               reordered: %{total_frame_count: nil, max_depth: nil, events: nil},
-               missing: %{total_frame_count: nil, max_in_a_row: nil, events: nil},
-               duplicated: %{total_frame_count: nil, max_repeated: nil, events: nil}
+               reordered: %{total_count: nil, max_depth: nil, events: nil},
+               missing: %{total_count: nil, max_in_a_row: nil, events: nil},
+               duplicated: %{total_count: nil, max_repeated: nil, events: nil}
              } = symbol_order([])
     end
 
@@ -427,10 +427,10 @@ defmodule StreamDoctor.MetricTest do
       events = frames([10, 12, 11, 13]) ++ symbols([20, 22])
 
       assert %{
-               video: %{reordered: %{total_frame_count: 1}, missing: %{total_frame_count: 0}},
+               video: %{reordered: %{total_count: 1}, missing: %{total_count: 0}},
                audio: %{
-                 reordered: %{total_frame_count: 0},
-                 missing: %{total_frame_count: 1, events: [%{frame: 21, count: 1}]}
+                 reordered: %{total_count: 0},
+                 missing: %{total_count: 1, events: [%{frame: 21, count: 1}]}
                }
              } = report(events)
     end

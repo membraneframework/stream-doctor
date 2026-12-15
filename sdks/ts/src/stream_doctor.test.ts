@@ -36,24 +36,24 @@ const frameSequence = {
   method: "markers",
   video: {
     reordered: {
-      total_frame_count: 1,
+      total_count: 1,
       max_depth: 2,
       events: [{ frames: [13, 11, 12, 14], depth: 2 }],
     },
     missing: {
-      total_frame_count: 8,
+      total_count: 8,
       max_in_a_row: 7,
       events: [
         { frame: 3, count: 7 },
         { frame: 20, count: 1 },
       ],
     },
-    duplicated: { total_frame_count: 2, max_repeated: 2, events: [{ frame: 5, count: 2 }] },
+    duplicated: { total_count: 2, max_repeated: 2, events: [{ frame: 5, count: 2 }] },
   },
   audio: {
-    reordered: { total_frame_count: 0, max_depth: 0, events: [] },
-    missing: { total_frame_count: 1, max_in_a_row: 1, events: [{ frame: 12, count: 1 }] },
-    duplicated: { total_frame_count: 0, max_repeated: 0, events: [] },
+    reordered: { total_count: 0, max_depth: 0, events: [] },
+    missing: { total_count: 1, max_in_a_row: 1, events: [{ frame: 12, count: 1 }] },
+    duplicated: { total_count: 0, max_repeated: 0, events: [] },
   },
 };
 

@@ -113,10 +113,10 @@ expect(metrics.time_to_first_frame.status).toBe("measured");
 expect(metrics.desync.audio_ahead_ms.max).toBeLessThan(50);
 expect(metrics.desync.audio_ahead_ms.min).toBeGreaterThan(-50);
 expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
-expect(metrics.frame_sequence.video.reordered.total_frame_count).toBe(0);
-expect(metrics.frame_sequence.video.missing.total_frame_count).toBe(0);
-expect(metrics.frame_sequence.video.duplicated.total_frame_count).toBe(0);
-expect(metrics.frame_sequence.audio.missing.total_frame_count).toBe(0);
+expect(metrics.frame_sequence.video.reordered.total_count).toBe(0);
+expect(metrics.frame_sequence.video.missing.total_count).toBe(0);
+expect(metrics.frame_sequence.video.duplicated.total_count).toBe(0);
+expect(metrics.frame_sequence.audio.missing.total_count).toBe(0);
 ```
 
 Adding the viewer before starting the streamer is what lets `time_to_first_frame` be measured: the
