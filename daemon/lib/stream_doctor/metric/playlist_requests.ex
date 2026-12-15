@@ -5,14 +5,13 @@ defmodule StreamDoctor.Metric.PlaylistRequests do
   Counts how the media playlist reloads were answered and how long the answers took. The requests
   made before the playlist first listed a segment are not counted.
 
-  Returns a report with seven fields:
+  Returns a report with six fields:
     * `status` - `:waiting` until the first reload, `:measured` from then on
     * `requests` - the number of reloads
     * `failed` - the reloads answered with anything but a 200, timeouts and connection errors included
     * `timeouts` - the reloads that got no answer in time
     * `http_statuses` - the number of answers per HTTP status
-    * `response_ms` - the `min`, `max`, `median`, `avg` and `std_dev` time of all answers, whatever their status, or `nil` before the first
-    * `recent_samples_ms` - the times of the #{@evidence} newest answers, oldest first
+    * `response_ms` - the `min`, `max`, `median`, `avg`, `std_dev` and the #{@evidence} `recent` (oldest first) time of all answers, whatever their status, or `nil` before the first
   """
 
   @behaviour StreamDoctor.Metric
@@ -76,8 +75,8 @@ defmodule StreamDoctor.Metric.PlaylistRequests do
     |> Map.take([:requests, :failed, :timeouts, :http_statuses])
     |> Map.merge(%{
       status: if(state.requests == 0, do: :waiting, else: :measured),
-      response_ms: Distribution.summary(state.response_ms),
-      recent_samples_ms: Enum.reverse(state.samples)
+      response_ms:
+        Distribution.summary_with_recent(state.response_ms, Enum.reverse(state.samples))
     })
   end
 end

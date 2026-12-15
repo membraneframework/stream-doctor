@@ -19,6 +19,13 @@ defmodule StreamDoctor.Metric.DistributionTest do
            }
   end
 
+  test "a distribution summarises with its recent samples, an empty one to nil" do
+    assert Distribution.summary_with_recent(Distribution.new(), []) == nil
+
+    assert %{min: 1, max: 3, recent: [3, 1]} =
+             [1, 3] |> of() |> Distribution.summary_with_recent([3, 1])
+  end
+
   test "the median is the upper one, as Enum.at(sorted, div(n, 2)) picks it" do
     for values <- [[7], [3, 1], [5, 1, 3], [4, 1, 3, 2], [-110, -126, -110, -114, -110, -114]] do
       sorted = Enum.sort(values)
