@@ -32,10 +32,10 @@ defmodule StreamDoctor.Server do
     GenServer.call(__MODULE__, {:start_streamer, input, rtmp_url})
   end
 
-  @spec write_file(String.t(), term()) ::
+  @spec write_file(term(), String.t()) ::
           {:ok, %{path: String.t()}} | {:error, {:invalid_input, String.t()} | String.t()}
-  def write_file(path, input) do
-    with {:ok, parsed} <- parse_file_input(path, input) do
+  def write_file(input, path) do
+    with {:ok, parsed} <- parse_file_input(input, path) do
       {:ok, _supervisor, pid} =
         start_child({StreamDoctor.Streamer.Pipeline, input: parsed, path: path})
 
@@ -366,7 +366,7 @@ defmodule StreamDoctor.Server do
     end
   end
 
-  defp parse_file_input(path, input) do
+  defp parse_file_input(input, path) do
     with {:ok, parsed} <- parse_input(input) do
       check_file_input(parsed, path)
     end

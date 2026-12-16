@@ -84,7 +84,7 @@ defmodule StreamDoctor.Api do
   post "/files" do
     case conn.body_params do
       %{"path" => path, "input" => input} when is_binary(path) ->
-        case Server.write_file(path, input) do
+        case Server.write_file(input, path) do
           {:ok, file} -> send_json(conn, 201, file)
           {:error, {:invalid_input, reason}} -> send_json(conn, 400, %{error: reason})
           {:error, reason} -> send_json(conn, 500, %{error: reason})

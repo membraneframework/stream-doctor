@@ -104,6 +104,6 @@ defmodule StreamDoctor.Streamer.Pipeline do
     {[spec: spec], %{state | awaiting_tracks: track_builders |> Map.keys() |> MapSet.new()}}
   end
 
-  defp link(tracks, %{path: nil} = state), do: RTMP.link(tracks, state.rtmp_url, state.on_live)
-  defp link(tracks, %{path: path}), do: MP4.link(tracks, path)
+  defp link(tracks, %{path: path}) when is_binary(path), do: MP4.link(tracks, path)
+  defp link(tracks, state), do: RTMP.link(tracks, state.rtmp_url, state.on_live)
 end
