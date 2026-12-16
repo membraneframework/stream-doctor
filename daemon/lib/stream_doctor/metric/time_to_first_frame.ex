@@ -9,7 +9,7 @@ defmodule StreamDoctor.Metric.TimeToFirstFrame do
   * `:measured` - the first frame has arrived, and the time is measured
   * `:missed_first_frame` - the first frame has arrived, but it was older than the first frame sent by the streamer
   * `:no_streamer` - no streamer has started
-  * `:not_measured` - the viewer was started with `external_streamer: true`
+  * `:not_measured` - the viewer is using external streamer
   """
 
   @behaviour StreamDoctor.Metric

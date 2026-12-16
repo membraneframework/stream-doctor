@@ -5,7 +5,7 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
   Measures how long a frame takes to get from the streamer to being downloadable by the viewer, over all samples.
   Returns a report with two fields:
     * `latency_ms` - the `min`, `median`, `max`, `avg`, `std_dev` and the #{@evidence} `recent` (oldest first) of all samples, one per segment the playlist was seen to add, each taken on the segment's last decoded frame: from when the streamer sent it to when the playlist listed the segment.
-    * `status` - `:waiting` until the first sample is taken, `:measured` from then on, `:not_measured` with `external_streamer: true`
+    * `status` - `:waiting` until the first sample is taken, `:measured` from then on, `:not_measured` when using external streamer
   """
 
   @behaviour StreamDoctor.Metric

@@ -362,7 +362,7 @@ class Session {
     return new Streamer(this.daemonUrl, ready);
   }
 
-  /** Starts a viewer collecting metrics from the HLS playlist at `hlsUrl`; `externalStreamer` when the platform publishes it. */
+  /** Starts a viewer collecting metrics from the HLS playlist at `hlsUrl`. Pass `externalStreamer` when the stream is not published by this session. */
   async addViewer(
     hlsUrl: string,
     { externalStreamer = false }: { externalStreamer?: boolean } = {}
