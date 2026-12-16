@@ -330,15 +330,15 @@ export async function session({
   return new Session(url, child, LOG_FILE);
 }
 
-/** Writes the marked synthetic stream to an MP4 at `path` on the daemon's machine, for platforms that only take a file; resolves once it is written. */
+/** Writes the marked synthetic stream, or a marked copy of your own MP4, to `path` on the daemon's machine, for platforms that only take a file; resolves once it is written. */
 export async function writeMarkedFile(
   path: string,
-  synthetic: SyntheticInput & { duration: number },
+  input: { synthetic: SyntheticInput & { duration: number } } | { file: string },
   options: { daemonUrl?: string; binary?: string; port?: number } = {}
 ): Promise<void> {
   const s = await session(options);
   try {
-    await api("POST", "/files", { path, synthetic }, s.daemonUrl);
+    await api("POST", "/files", { path, input }, s.daemonUrl);
   } finally {
     await s.close();
   }

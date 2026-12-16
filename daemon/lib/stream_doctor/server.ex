@@ -34,8 +34,8 @@ defmodule StreamDoctor.Server do
 
   @spec write_file(String.t(), term()) ::
           {:ok, %{path: String.t()}} | {:error, {:invalid_input, String.t()} | String.t()}
-  def write_file(path, synthetic) do
-    GenServer.call(__MODULE__, {:write_file, path, synthetic}, :infinity)
+  def write_file(path, input) do
+    GenServer.call(__MODULE__, {:write_file, path, input}, :infinity)
   end
 
   @spec stop_streamer() :: {:ok, map()} | {:error, :not_found}
@@ -109,11 +109,11 @@ defmodule StreamDoctor.Server do
   end
 
   @impl true
-  def handle_call({:write_file, path, synthetic}, from, state) do
-    case parse_file_input(synthetic) do
-      {:ok, config} ->
+  def handle_call({:write_file, path, input}, from, state) do
+    case parse_file_input(path, input) do
+      {:ok, parsed} ->
         {:ok, _supervisor, pid} =
-          start_child({StreamDoctor.Streamer.FilePipeline, synthetic: config, path: path})
+          start_child({StreamDoctor.Streamer.FilePipeline, input: parsed, path: path})
 
         Process.monitor(pid)
         {:noreply, %{state | writes: Map.put(state.writes, pid, {from, path})}}
@@ -379,18 +379,25 @@ defmodule StreamDoctor.Server do
     end
   end
 
-  defp parse_file_input(synthetic) do
-    case Input.Synthetic.parse(synthetic) do
-      {:ok, %{duration: nil}} ->
-        {:error, {:invalid_input, "synthetic.duration is required to write a file"}}
-
-      {:ok, config} ->
-        {:ok, config}
-
-      {:error, reason} ->
-        {:error, {:invalid_input, reason}}
+  defp parse_file_input(path, input) do
+    with {:ok, parsed} <- parse_input(input) do
+      check_file_input(parsed, path)
     end
   end
+
+  defp check_file_input({:synthetic, %{duration: nil}}, _path) do
+    {:error, {:invalid_input, "synthetic.duration is required to write a file"}}
+  end
+
+  defp check_file_input({:file, file} = parsed, path) do
+    if Path.expand(file) == Path.expand(path) do
+      {:error, {:invalid_input, "path must differ from the input file"}}
+    else
+      {:ok, parsed}
+    end
+  end
+
+  defp check_file_input(parsed, _path), do: {:ok, parsed}
 
   defp write_result(path, :normal), do: {:ok, %{path: path}}
   defp write_result(_path, reason), do: {:error, inspect(reason)}

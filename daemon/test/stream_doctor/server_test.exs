@@ -53,7 +53,9 @@ defmodule StreamDoctor.ServerTest do
   end
 
   test "writing a file without a duration is refused" do
-    assert {:error, {:invalid_input, reason}} = Server.write_file("never.mp4", %{})
+    assert {:error, {:invalid_input, reason}} =
+             Server.write_file("never.mp4", %{"synthetic" => %{}})
+
     assert reason =~ "duration"
   end
 
@@ -62,7 +64,14 @@ defmodule StreamDoctor.ServerTest do
     path = Path.join(dir, "marked.mp4")
     synthetic = %{"duration" => 1, "video" => %{"width" => 320, "height" => 240}}
 
-    assert {:ok, %{path: ^path}} = Server.write_file(path, synthetic)
+    assert {:ok, %{path: ^path}} = Server.write_file(path, %{"synthetic" => synthetic})
     assert File.stat!(path).size > 0
+  end
+
+  test "writing a file over its own input is refused" do
+    assert {:error, {:invalid_input, reason}} =
+             Server.write_file("./clip.mp4", %{"file" => "clip.mp4"})
+
+    assert reason =~ "differ"
   end
 end

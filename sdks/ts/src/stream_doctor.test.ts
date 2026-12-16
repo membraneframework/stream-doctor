@@ -257,10 +257,14 @@ test("a viewer reports what the playlist declares about the stream", async () =>
 
 test("writeMarkedFile posts the path and settings to the daemon", async () => {
   requests = [];
-  await writeMarkedFile("marked.mp4", { duration: 10, video: { width: 320 } }, { daemonUrl: url });
+  await writeMarkedFile(
+    "marked.mp4",
+    { synthetic: { duration: 10, video: { width: 320 } } },
+    { daemonUrl: url }
+  );
   assert.deepEqual(requests[1], {
     method: "POST",
     path: "/files",
-    body: { path: "marked.mp4", synthetic: { duration: 10, video: { width: 320 } } },
+    body: { path: "marked.mp4", input: { synthetic: { duration: 10, video: { width: 320 } } } },
   });
 });

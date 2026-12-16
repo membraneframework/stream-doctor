@@ -1,9 +1,10 @@
 defmodule StreamDoctor.Streamer.FilePipeline do
   @moduledoc """
-  Writes a marked synthetic stream to an MP4 file, as fast as it encodes.
+  Writes a marked synthetic stream, or a marked copy of an MP4 file, to an MP4 file as fast as it
+  encodes.
 
   Options:
-  * `:synthetic` - the parsed synthetic settings
+  * `:input` - the parsed `{:synthetic, config}` or `{:file, path}`
   * `:path` - where to write the file
 
   Terminates normally once the file is complete.
@@ -25,16 +26,26 @@ defmodule StreamDoctor.Streamer.FilePipeline do
 
   @impl true
   def handle_init(_ctx, opts) do
-    config = Keyword.fetch!(opts, :synthetic)
-    tracks = config |> Input.Synthetic.tracks() |> Processing.tracks(config)
+    state = %{path: Keyword.fetch!(opts, :path)}
 
-    spec = [
-      child(:muxer, %MP4.Muxer.ISOM{fast_start: true})
-      |> child(:file_sink, %Membrane.File.Sink{location: Keyword.fetch!(opts, :path)})
-      | Enum.map(tracks, &track/1)
-    ]
+    case Keyword.fetch!(opts, :input) do
+      {:synthetic, config} ->
+        {[spec: config |> Input.Synthetic.tracks() |> Processing.tracks(config) |> write(state)],
+         state}
 
-    {[spec: spec], %{}}
+      {:file, path} ->
+        {[spec: Input.File.spec(path)], state}
+    end
+  end
+
+  @impl true
+  def handle_child_notification({:new_tracks, tracks}, :demuxer, _ctx, state) do
+    {[spec: tracks |> Input.File.tracks() |> Processing.tracks(%{}) |> write(state)], state}
+  end
+
+  @impl true
+  def handle_child_notification(_notification, _child, _ctx, state) do
+    {[], state}
   end
 
   @impl true
@@ -45,6 +56,14 @@ defmodule StreamDoctor.Streamer.FilePipeline do
   @impl true
   def handle_element_end_of_stream(_child, _pad, _ctx, state) do
     {[], state}
+  end
+
+  defp write(track_builders, %{path: path}) do
+    [
+      child(:muxer, %MP4.Muxer.ISOM{fast_start: true})
+      |> child(:file_sink, %Membrane.File.Sink{location: path})
+      | Enum.map(track_builders, &track/1)
+    ]
   end
 
   defp track({:video, builder}) do
