@@ -9,6 +9,7 @@ defmodule StreamDoctor.Metric.TimeToFirstFrame do
   * `:measured` - the first frame has arrived, and the time is measured
   * `:missed_first_frame` - the first frame has arrived, but it was older than the first frame sent by the streamer
   * `:no_streamer` - no streamer has started
+  * `:not_measured` - the stream is published by an external streamer, so the first frame sent is unknown
   """
 
   @behaviour StreamDoctor.Metric
@@ -26,6 +27,11 @@ defmodule StreamDoctor.Metric.TimeToFirstFrame do
   @impl true
   def record({:streamer_started, {:watching, at}}, %{first_frame_arrived_at: nil} = state) do
     %{state | status: :waiting, first_frame_sent_at: at}
+  end
+
+  @impl true
+  def record({:streamer_started, :external}, state) do
+    %{state | status: :not_measured}
   end
 
   @impl true
@@ -59,6 +65,7 @@ defmodule StreamDoctor.Metric.TimeToFirstFrame do
     status =
       case state do
         %{status: :missed_first_frame} -> :missed_first_frame
+        %{status: :not_measured} -> :not_measured
         %{first_frame_sent_at: nil} -> :no_streamer
         %{first_frame_sent_at: sent} when first_frame_arrived_at >= sent -> :measured
         _frame_older_than_the_stream -> :missed_first_frame

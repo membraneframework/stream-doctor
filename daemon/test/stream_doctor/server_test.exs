@@ -51,4 +51,35 @@ defmodule StreamDoctor.ServerTest do
     assert {:ok, %{status: :stopped}} = Server.stop_streamer()
     assert {:error, :not_found} = Server.streamer()
   end
+
+  describe "with an external streamer" do
+    setup do
+      Req.Test.stub(:http, fn conn -> Req.Test.text(conn, @playlist) end)
+      on_exit(&Server.stop_streamer/0)
+    end
+
+    test "a viewer started after the declaration does not measure the streamer's metrics" do
+      {:ok, _streamer} = Server.declare_external_streamer()
+      {:ok, %{id: id}} = Server.start_viewer("http://cdn.example/live.m3u8")
+      on_exit(fn -> Server.stop_viewer(id) end)
+
+      assert {:ok, %{metrics: %{time_to_first_frame: ttff, availability_latency: latency}}} =
+               Server.viewer(id)
+
+      assert %{status: :not_measured} = ttff
+      assert %{status: :not_measured} = latency
+    end
+
+    test "a viewer started before the declaration does not measure them either" do
+      {:ok, %{id: id}} = Server.start_viewer("http://cdn.example/live.m3u8")
+      on_exit(fn -> Server.stop_viewer(id) end)
+      {:ok, _streamer} = Server.declare_external_streamer()
+
+      assert {:ok, %{metrics: %{time_to_first_frame: ttff, availability_latency: latency}}} =
+               Server.viewer(id)
+
+      assert %{status: :not_measured} = ttff
+      assert %{status: :not_measured} = latency
+    end
+  end
 end

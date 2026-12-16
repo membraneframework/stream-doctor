@@ -125,7 +125,8 @@ viewer that joins a stream already running reports `missed_first_frame` instead 
 
 When the platform publishes the stream itself, call `await session.externalStreamer()`
 instead of `startStreamer`, then `addViewer` as above. From then on the session
-refuses `startStreamer`.
+refuses `startStreamer`. `time_to_first_frame` and `availability_latency` then report
+`not_measured`.
 
 The stream carries markers in both audio and video that identify each moment
 of the source. Because a viewer can recover the original position from what

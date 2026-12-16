@@ -129,6 +129,8 @@ defmodule StreamDoctor.Server do
           live: false
         }
 
+        broadcast(state.viewers, {:streamer_started, :external})
+
         {:reply, {:ok, streamer_summary(streamer)}, %{state | streamer: streamer}}
 
       error ->
@@ -168,8 +170,8 @@ defmodule StreamDoctor.Server do
     {:ok, collector} = start_child({Collector, @metric_specs})
     {:ok, watcher} = start_child({Watcher, url: hls_url, notify: {self(), id}})
 
-    if state.streamer != nil do
-      Collector.record(collector, {:streamer_started, :missed})
+    with %{} <- state.streamer do
+      Collector.record(collector, {:streamer_started, missed_or_external(state.streamer)})
     end
 
     Process.monitor(watcher)
@@ -376,6 +378,9 @@ defmodule StreamDoctor.Server do
   defp terminate_pipeline(entity) do
     %{entity | status: :stopped}
   end
+
+  defp missed_or_external(%{status: :external}), do: :external
+  defp missed_or_external(_streamer), do: :missed
 
   defp idle(%{streamer: %{status: :streaming}}), do: {:error, :already_streaming}
   defp idle(%{streamer: %{status: :external}}), do: {:error, :external_streamer}

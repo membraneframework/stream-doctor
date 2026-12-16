@@ -122,7 +122,7 @@ export interface Desync {
 
 /** Time from the streamer starting to the first segment appearing; needs `addViewer()` before `startStreamer()`. */
 export interface TimeToFirstFrame {
-  status: MetricStatus | "missed_first_frame" | "no_streamer";
+  status: MetricStatus | "missed_first_frame" | "no_streamer" | "not_measured";
   value_ms: number | null;
 }
 
@@ -167,7 +167,7 @@ export interface FrameSequence {
 
 /** How long a frame takes to become downloadable. */
 export interface AvailabilityLatency {
-  status: MetricStatus;
+  status: MetricStatus | "not_measured";
   latency_ms: Distribution | null;
 }
 

@@ -10,7 +10,7 @@ defmodule StreamDoctor.Metric do
            pts :: Membrane.Time.t() | nil}
           | {:audio_symbol_received, symbol_number :: non_neg_integer(),
              pts :: Membrane.Time.t() | nil}
-          | {:streamer_started, {:watching, at_ms :: integer()} | :missed}
+          | {:streamer_started, {:watching, at_ms :: integer()} | :missed | :external}
           | {:streamer_connected, at_ms :: integer()}
           | :streamer_failed
           | {:first_frame_arrived, at_ms :: integer()}
