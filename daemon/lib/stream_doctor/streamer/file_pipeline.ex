@@ -16,7 +16,7 @@ defmodule StreamDoctor.Streamer.FilePipeline do
   require Membrane.Pad
 
   alias Membrane.{AAC, H264, MP4, Pad}
-  alias StreamDoctor.Streamer.{Input, Processing}
+  alias StreamDoctor.Streamer.{DropPriming, Input, Processing}
 
   @spec start_link(keyword()) :: Membrane.Pipeline.on_start()
   def start_link(opts) do
@@ -56,6 +56,7 @@ defmodule StreamDoctor.Streamer.FilePipeline do
 
   defp track({:audio, builder}) do
     builder
+    |> child(:drop_priming, DropPriming)
     |> child(:audio_parser, %AAC.Parser{out_encapsulation: :none, output_config: :esds})
     |> via_in(Pad.ref(:input, :audio))
     |> get_child(:muxer)
