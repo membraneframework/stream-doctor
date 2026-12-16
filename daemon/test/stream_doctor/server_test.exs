@@ -38,4 +38,17 @@ defmodule StreamDoctor.ServerTest do
     assert_receive :segment_requested, 5_000
     assert {:ok, %{status: :receiving, error: nil}} = Server.viewer(id)
   end
+
+  test "an external streamer is reported, refuses a started one and is cleared by stopping" do
+    on_exit(&Server.stop_streamer/0)
+
+    assert {:ok, %{status: :external, metrics: %{}, input: nil, rtmp_url: nil, live: false}} =
+             Server.declare_external_streamer()
+
+    assert {:ok, %{status: :external}} = Server.declare_external_streamer()
+    assert {:ok, %{status: :external, metrics: %{}}} = Server.streamer()
+    assert {:error, :external_streamer} = Server.start_streamer(%{"file" => "x.mp4"}, "rtmp://x")
+    assert {:ok, %{status: :stopped}} = Server.stop_streamer()
+    assert {:error, :not_found} = Server.streamer()
+  end
 end

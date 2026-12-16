@@ -17,7 +17,7 @@ const TERMINAL_STATUSES: Status[] = ["ended", "failed", "stopped"];
 
 /** Lifecycle state of a streamer or viewer. */
 export type Status =
-  "streaming" | "receiving" | "waiting_for_playlist" | "ended" | "failed" | "stopped";
+  "streaming" | "external" | "receiving" | "waiting_for_playlist" | "ended" | "failed" | "stopped";
 
 /** H.264 profiles the generator encodes to; the generator emits 8-bit I420, so 10-bit and 4:2:2 are out. */
 export type VideoProfile = "baseline" | "main" | "high";
@@ -105,8 +105,8 @@ export interface RtmpPublish {
 
 /** State of the streamer, as reported by the daemon. */
 export interface StreamerStatus {
-  input: { file: string } | { synthetic: ResolvedSyntheticInput };
-  rtmp_url: string;
+  input: { file: string } | { synthetic: ResolvedSyntheticInput } | null;
+  rtmp_url: string | null;
   status: Status;
   error: string | null;
   live: boolean;
@@ -360,6 +360,11 @@ class Session {
       this.daemonUrl
     );
     return new Streamer(this.daemonUrl, ready);
+  }
+
+  /** Declares that the platform publishes the stream itself, so no streamer of ours starts. */
+  externalStreamer(): Promise<StreamerStatus> {
+    return api("POST", "/streamer", { external: true }, this.daemonUrl);
   }
 
   /** Starts a viewer collecting metrics from the HLS playlist at `hlsUrl`. */

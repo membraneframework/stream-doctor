@@ -2,7 +2,7 @@ defmodule StreamDoctor.Api do
   @moduledoc """
   JSON API, listens on `PORT` (default 4040).
 
-    * `POST/GET/DELETE /streamer` - `{"input", "rtmp_url"}`
+    * `POST/GET/DELETE /streamer` - `{"input", "rtmp_url"}` or `{"external": true}`
     * `POST /viewers` - `{"hls_url"}`
     * `GET/DELETE /viewers/:id`
     * `GET /status`
@@ -26,12 +26,28 @@ defmodule StreamDoctor.Api do
           {:error, :already_streaming} ->
             send_json(conn, 409, %{error: "streamer already running - DELETE /streamer first"})
 
+          {:error, :external_streamer} ->
+            send_json(conn, 409, %{
+              error: "streamer declared external - DELETE /streamer first"
+            })
+
           {:error, {:invalid_input, reason}} ->
             send_json(conn, 400, %{error: reason})
         end
 
+      %{"external" => true} ->
+        case Server.declare_external_streamer() do
+          {:ok, streamer} ->
+            send_json(conn, 201, streamer)
+
+          {:error, :already_streaming} ->
+            send_json(conn, 409, %{error: "streamer already running - DELETE /streamer first"})
+        end
+
       _params ->
-        send_json(conn, 400, %{error: ~s(expected body {"input": {...}, "rtmp_url": "..."})})
+        send_json(conn, 400, %{
+          error: ~s(expected body {"input": {...}, "rtmp_url": "..."} or {"external": true})
+        })
     end
   end
 

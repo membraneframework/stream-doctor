@@ -123,6 +123,10 @@ Adding the viewer before starting the streamer is what lets `time_to_first_frame
 moment a segment becomes available leaves no trace to read afterwards, so a
 viewer that joins a stream already running reports `missed_first_frame` instead of a number.
 
+When the platform publishes the stream itself, call `await session.externalStreamer()`
+instead of `startStreamer`, then `addViewer` as above. From then on the session
+refuses `startStreamer`.
+
 The stream carries markers in both audio and video that identify each moment
 of the source. Because a viewer can recover the original position from what
 it receives, it can measure exactly what the pipeline did to the stream.
@@ -161,6 +165,7 @@ it directly, it listens on port 4040 (`PORT` to change it) and speaks JSON:
 
 * `POST /streamer` `{"input": {"synthetic": {}}, "rtmp_url": "rtmp://..."}` or
   `{"input": {"file": "clip.mp4"}, ...}`,
+  `{"external": true}` (the platform publishes, none of ours starts),
   `GET /streamer`, `DELETE /streamer`,
 * `POST /viewers` `{"hls_url": "https://....m3u8"}`, `GET /viewers/:id`,
   `DELETE /viewers/:id`,

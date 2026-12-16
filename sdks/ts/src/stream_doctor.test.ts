@@ -202,6 +202,13 @@ test("startStreamer sends a synthetic input as an object", async () => {
   });
 });
 
+test("externalStreamer declares the streamer external without starting one", async () => {
+  requests = [];
+  const s = await session({ daemonUrl: url });
+  await s.externalStreamer();
+  assert.deepEqual(requests[1], { method: "POST", path: "/streamer", body: { external: true } });
+});
+
 test("waitUntilLive reports a streamer that failed before going live", async () => {
   const s = await session({ daemonUrl: url });
   routes["GET /streamer"] = () => ({ status: "failed", live: false, error: "boom" });

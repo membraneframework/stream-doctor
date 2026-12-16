@@ -27,9 +27,15 @@ defmodule StreamDoctor.Server do
   end
 
   @spec start_streamer(term(), String.t()) ::
-          {:ok, map()} | {:error, :already_streaming | {:invalid_input, String.t()}}
+          {:ok, map()}
+          | {:error, :already_streaming | :external_streamer | {:invalid_input, String.t()}}
   def start_streamer(input, rtmp_url) do
     GenServer.call(__MODULE__, {:start_streamer, input, rtmp_url})
+  end
+
+  @spec declare_external_streamer() :: {:ok, map()} | {:error, :already_streaming}
+  def declare_external_streamer do
+    GenServer.call(__MODULE__, :declare_external_streamer)
   end
 
   @spec stop_streamer() :: {:ok, map()} | {:error, :not_found}
@@ -103,8 +109,41 @@ defmodule StreamDoctor.Server do
   end
 
   @impl true
+  def handle_call(:declare_external_streamer, _from, %{streamer: %{status: :external}} = state) do
+    {:reply, {:ok, streamer_summary(state.streamer)}, state}
+  end
+
+  @impl true
+  def handle_call(:declare_external_streamer, _from, state) do
+    case idle(state) do
+      :ok ->
+        if state.streamer, do: GenServer.stop(state.streamer.collector)
+
+        streamer = %{
+          pipeline: nil,
+          collector: nil,
+          input: nil,
+          rtmp_url: nil,
+          status: :external,
+          error: nil,
+          live: false
+        }
+
+        {:reply, {:ok, streamer_summary(streamer)}, %{state | streamer: streamer}}
+
+      error ->
+        {:reply, error, state}
+    end
+  end
+
+  @impl true
   def handle_call(:stop_streamer, _from, %{streamer: nil} = state) do
     {:reply, {:error, :not_found}, state}
+  end
+
+  @impl true
+  def handle_call(:stop_streamer, _from, %{streamer: %{status: :external} = streamer} = state) do
+    {:reply, {:ok, streamer_summary(%{streamer | status: :stopped})}, %{state | streamer: nil}}
   end
 
   @impl true
@@ -339,6 +378,7 @@ defmodule StreamDoctor.Server do
   end
 
   defp idle(%{streamer: %{status: :streaming}}), do: {:error, :already_streaming}
+  defp idle(%{streamer: %{status: :external}}), do: {:error, :external_streamer}
   defp idle(_state), do: :ok
 
   defp parse_input(input) do
@@ -370,6 +410,8 @@ defmodule StreamDoctor.Server do
       metrics: safe_report(viewer.collector)
     }
   end
+
+  defp safe_report(nil), do: %{}
 
   defp safe_report(collector) do
     Collector.report(collector)
