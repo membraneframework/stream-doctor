@@ -51,4 +51,18 @@ defmodule StreamDoctor.ServerTest do
     assert %{status: :not_measured} = metrics.time_to_first_frame
     assert %{status: :not_measured} = metrics.availability_latency
   end
+
+  test "writing a file without a duration is refused" do
+    assert {:error, {:invalid_input, reason}} = Server.write_file("never.mp4", %{})
+    assert reason =~ "duration"
+  end
+
+  @tag :tmp_dir
+  test "writing a file replies with its path once it is written", %{tmp_dir: dir} do
+    path = Path.join(dir, "marked.mp4")
+    synthetic = %{"duration" => 1, "video" => %{"width" => 320, "height" => 240}}
+
+    assert {:ok, %{path: ^path}} = Server.write_file(path, synthetic)
+    assert File.stat!(path).size > 0
+  end
 end

@@ -330,6 +330,20 @@ export async function session({
   return new Session(url, child, LOG_FILE);
 }
 
+/** Writes the marked synthetic stream to an MP4 at `path` on the daemon's machine, for platforms that only take a file; resolves once it is written. */
+export async function writeMarkedFile(
+  path: string,
+  synthetic: SyntheticInput & { duration: number },
+  options: { daemonUrl?: string; binary?: string; port?: number } = {}
+): Promise<void> {
+  const s = await session(options);
+  try {
+    await api("POST", "/files", { path, synthetic }, s.daemonUrl);
+  } finally {
+    await s.close();
+  }
+}
+
 /** Path to the daemon binary bundled for this platform, or null if there is none. */
 export function bundledBinary(): string | null {
   const pkg = PLATFORM_PACKAGES[`${process.platform}-${process.arch}`];

@@ -32,6 +32,12 @@ defmodule StreamDoctor.Server do
     GenServer.call(__MODULE__, {:start_streamer, input, rtmp_url})
   end
 
+  @spec write_file(String.t(), term()) ::
+          {:ok, %{path: String.t()}} | {:error, {:invalid_input, String.t()} | String.t()}
+  def write_file(path, synthetic) do
+    GenServer.call(__MODULE__, {:write_file, path, synthetic}, :infinity)
+  end
+
   @spec stop_streamer() :: {:ok, map()} | {:error, :not_found}
   def stop_streamer do
     GenServer.call(__MODULE__, :stop_streamer, 15_000)
@@ -64,7 +70,7 @@ defmodule StreamDoctor.Server do
 
   @impl true
   def init(_opts) do
-    {:ok, %{streamer: nil, viewers: %{}, next_id: 1}}
+    {:ok, %{streamer: nil, viewers: %{}, writes: %{}, next_id: 1}}
   end
 
   @impl true
@@ -99,6 +105,21 @@ defmodule StreamDoctor.Server do
       {:reply, {:ok, streamer_summary(streamer)}, %{state | streamer: streamer}}
     else
       error -> {:reply, error, state}
+    end
+  end
+
+  @impl true
+  def handle_call({:write_file, path, synthetic}, from, state) do
+    case parse_file_input(synthetic) do
+      {:ok, config} ->
+        {:ok, _supervisor, pid} =
+          start_child({StreamDoctor.Streamer.FilePipeline, synthetic: config, path: path})
+
+        Process.monitor(pid)
+        {:noreply, %{state | writes: Map.put(state.writes, pid, {from, path})}}
+
+      error ->
+        {:reply, error, state}
     end
   end
 
@@ -231,6 +252,14 @@ defmodule StreamDoctor.Server do
   end
 
   @impl true
+  def handle_info({:DOWN, _ref, :process, pid, reason}, %{writes: writes} = state)
+      when is_map_key(writes, pid) do
+    {{from, path}, writes} = Map.pop!(writes, pid)
+    GenServer.reply(from, write_result(path, reason))
+    {:noreply, %{state | writes: writes}}
+  end
+
+  @impl true
   def handle_info({:DOWN, _ref, :process, pid, reason}, state) do
     case Enum.find(state.viewers, fn {_id, viewer} -> viewer.watcher == pid end) do
       {id, viewer} ->
@@ -349,6 +378,22 @@ defmodule StreamDoctor.Server do
       {:error, reason} -> {:error, {:invalid_input, reason}}
     end
   end
+
+  defp parse_file_input(synthetic) do
+    case Input.Synthetic.parse(synthetic) do
+      {:ok, %{duration: nil}} ->
+        {:error, {:invalid_input, "synthetic.duration is required to write a file"}}
+
+      {:ok, config} ->
+        {:ok, config}
+
+      {:error, reason} ->
+        {:error, {:invalid_input, reason}}
+    end
+  end
+
+  defp write_result(path, :normal), do: {:ok, %{path: path}}
+  defp write_result(_path, reason), do: {:error, inspect(reason)}
 
   defp broadcast(viewers, event) do
     viewers

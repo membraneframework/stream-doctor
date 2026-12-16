@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 
-import { session } from "./stream_doctor.ts";
+import { session, writeMarkedFile } from "./stream_doctor.ts";
 
 // A stand-in for the Elixir server: the streamer goes live on the third poll.
 let streamerPolls = 0;
@@ -58,6 +58,7 @@ const frameSequence = {
 };
 
 const routes: Record<string, (body: any) => object> = {
+  "POST /files": ({ path }) => ({ path }),
   "GET /status": () => ({ streamer: null, viewers: [] }),
   "POST /streamer": () => {
     streamerPolls = 0;
@@ -252,4 +253,14 @@ test("a viewer reports what the playlist declares about the stream", async () =>
     { type: "video", codec: "h264", profile: "high", level: "3.2" },
     { type: "audio", codec: "aac", profile: "LC", level: null },
   ]);
+});
+
+test("writeMarkedFile posts the path and settings to the daemon", async () => {
+  requests = [];
+  await writeMarkedFile("marked.mp4", { duration: 10, video: { width: 320 } }, { daemonUrl: url });
+  assert.deepEqual(requests[1], {
+    method: "POST",
+    path: "/files",
+    body: { path: "marked.mp4", synthetic: { duration: 10, video: { width: 320 } } },
+  });
 });

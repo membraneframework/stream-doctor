@@ -5,6 +5,7 @@ defmodule StreamDoctor.Api do
     * `POST/GET/DELETE /streamer` - `{"input", "rtmp_url"}`
     * `POST /viewers` - `{"hls_url"}`, optionally `"external_streamer"` (boolean)
     * `GET/DELETE /viewers/:id`
+    * `POST /files` - `{"path", "synthetic"}`, writes a marked MP4
     * `GET /status`
   """
 
@@ -77,6 +78,20 @@ defmodule StreamDoctor.Api do
     case Server.stop_viewer(id) do
       {:ok, viewer} -> send_json(conn, 200, viewer)
       {:error, :not_found} -> send_json(conn, 404, %{error: "no viewer #{id}"})
+    end
+  end
+
+  post "/files" do
+    case conn.body_params do
+      %{"path" => path, "synthetic" => synthetic} when is_binary(path) ->
+        case Server.write_file(path, synthetic) do
+          {:ok, file} -> send_json(conn, 201, file)
+          {:error, {:invalid_input, reason}} -> send_json(conn, 400, %{error: reason})
+          {:error, reason} -> send_json(conn, 500, %{error: reason})
+        end
+
+      _params ->
+        send_json(conn, 400, %{error: ~s(expected body {"path": "...", "synthetic": {...}})})
     end
   end
 
