@@ -35,7 +35,17 @@ defmodule StreamDoctor.Server do
   @spec write_file(String.t(), term()) ::
           {:ok, %{path: String.t()}} | {:error, {:invalid_input, String.t()} | String.t()}
   def write_file(path, input) do
-    GenServer.call(__MODULE__, {:write_file, path, input}, :infinity)
+    with {:ok, parsed} <- parse_file_input(path, input) do
+      {:ok, _supervisor, pid} =
+        start_child({StreamDoctor.Streamer.Pipeline, input: parsed, path: path})
+
+      ref = Process.monitor(pid)
+
+      receive do
+        {:DOWN, ^ref, :process, ^pid, :normal} -> {:ok, %{path: path}}
+        {:DOWN, ^ref, :process, ^pid, reason} -> {:error, inspect(reason)}
+      end
+    end
   end
 
   @spec stop_streamer() :: {:ok, map()} | {:error, :not_found}
@@ -70,7 +80,7 @@ defmodule StreamDoctor.Server do
 
   @impl true
   def init(_opts) do
-    {:ok, %{streamer: nil, viewers: %{}, writes: %{}, next_id: 1}}
+    {:ok, %{streamer: nil, viewers: %{}, next_id: 1}}
   end
 
   @impl true
@@ -105,21 +115,6 @@ defmodule StreamDoctor.Server do
       {:reply, {:ok, streamer_summary(streamer)}, %{state | streamer: streamer}}
     else
       error -> {:reply, error, state}
-    end
-  end
-
-  @impl true
-  def handle_call({:write_file, path, input}, from, state) do
-    case parse_file_input(path, input) do
-      {:ok, parsed} ->
-        {:ok, _supervisor, pid} =
-          start_child({StreamDoctor.Streamer.Pipeline, input: parsed, path: path})
-
-        Process.monitor(pid)
-        {:noreply, %{state | writes: Map.put(state.writes, pid, {from, path})}}
-
-      error ->
-        {:reply, error, state}
     end
   end
 
@@ -249,14 +244,6 @@ defmodule StreamDoctor.Server do
       nil -> {:noreply, state}
       _viewer -> {:noreply, put_in(state.viewers[id].playlist, playlist)}
     end
-  end
-
-  @impl true
-  def handle_info({:DOWN, _ref, :process, pid, reason}, %{writes: writes} = state)
-      when is_map_key(writes, pid) do
-    {{from, path}, writes} = Map.pop!(writes, pid)
-    GenServer.reply(from, write_result(path, reason))
-    {:noreply, %{state | writes: writes}}
   end
 
   @impl true
@@ -398,9 +385,6 @@ defmodule StreamDoctor.Server do
   end
 
   defp check_file_input(parsed, _path), do: {:ok, parsed}
-
-  defp write_result(path, :normal), do: {:ok, %{path: path}}
-  defp write_result(_path, reason), do: {:error, inspect(reason)}
 
   defp broadcast(viewers, event) do
     viewers
