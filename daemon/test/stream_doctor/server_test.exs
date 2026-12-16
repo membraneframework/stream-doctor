@@ -38,4 +38,17 @@ defmodule StreamDoctor.ServerTest do
     assert_receive :segment_requested, 5_000
     assert {:ok, %{status: :receiving, error: nil}} = Server.viewer(id)
   end
+
+  test "a viewer of an external streamer does not measure what needs our streamer" do
+    Req.Test.stub(:http, fn conn -> Req.Test.text(conn, @playlist) end)
+
+    {:ok, %{id: id}} =
+      Server.start_viewer("http://cdn.example/live.m3u8", external_streamer: true)
+
+    on_exit(fn -> Server.stop_viewer(id) end)
+
+    assert {:ok, %{metrics: metrics}} = Server.viewer(id)
+    assert %{status: :not_measured} = metrics.time_to_first_frame
+    assert %{status: :not_measured} = metrics.availability_latency
+  end
 end

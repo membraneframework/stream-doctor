@@ -5,7 +5,7 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
   Measures how long a frame takes to get from the streamer to being downloadable by the viewer, over all samples.
   Returns a report with two fields:
     * `latency_ms` - the `min`, `median`, `max`, `avg`, `std_dev` and the #{@evidence} `recent` (oldest first) of all samples, one per segment the playlist was seen to add, each taken on the segment's last decoded frame: from when the streamer sent it to when the playlist listed the segment.
-    * `status` - `:waiting` until the first sample is taken, `:measured` from then on
+    * `status` - `:waiting` until the first sample is taken, `:measured` from then on, `:not_measured` with `external_streamer: true`
   """
 
   @behaviour StreamDoctor.Metric
@@ -22,8 +22,9 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
   end
 
   @impl true
-  def new(_opts) do
+  def new(opts) do
     %{
+      external_streamer: Keyword.get(opts, :external_streamer, false),
       latencies: Distribution.new(),
       samples: [],
       sent: %{},
@@ -31,6 +32,11 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
       listed: %{},
       last_sent: %{}
     }
+  end
+
+  @impl true
+  def record(_event, %{external_streamer: true} = state) do
+    state
   end
 
   @impl true
@@ -76,7 +82,7 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
   @impl true
   def report(state) do
     %{
-      status: if(state.samples == [], do: :waiting, else: :measured),
+      status: status(state),
       latency_ms:
         Distribution.summary_with_recent(
           state.latencies,
@@ -84,6 +90,10 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
         )
     }
   end
+
+  defp status(%{external_streamer: true}), do: :not_measured
+  defp status(%{samples: []}), do: :waiting
+  defp status(_state), do: :measured
 
   defp sample(state, segment) do
     with {:ok, listed_at} <- Map.fetch(state.listed, segment),

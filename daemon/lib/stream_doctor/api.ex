@@ -3,7 +3,7 @@ defmodule StreamDoctor.Api do
   JSON API, listens on `PORT` (default 4040).
 
     * `POST/GET/DELETE /streamer` - `{"input", "rtmp_url"}`
-    * `POST /viewers` - `{"hls_url"}`
+    * `POST /viewers` - `{"hls_url"}`, optionally `"external_streamer"` (boolean)
     * `GET/DELETE /viewers/:id`
     * `GET /status`
   """
@@ -51,12 +51,18 @@ defmodule StreamDoctor.Api do
 
   post "/viewers" do
     case conn.body_params do
-      %{"hls_url" => hls_url} ->
-        {:ok, viewer} = Server.start_viewer(hls_url)
-        send_json(conn, 201, viewer)
+      %{"hls_url" => hls_url} = params ->
+        case Map.get(params, "external_streamer", false) do
+          external when is_boolean(external) ->
+            {:ok, viewer} = Server.start_viewer(hls_url, external_streamer: external)
+            send_json(conn, 201, viewer)
+
+          _not_a_boolean ->
+            send_json(conn, 400, viewers_body_error())
+        end
 
       _params ->
-        send_json(conn, 400, %{error: ~s(expected body {"hls_url": "..."})})
+        send_json(conn, 400, viewers_body_error())
     end
   end
 
@@ -80,6 +86,13 @@ defmodule StreamDoctor.Api do
 
   match _ do
     send_json(conn, 404, %{error: "no such endpoint"})
+  end
+
+  defp viewers_body_error do
+    %{
+      error:
+        ~s(expected body {"hls_url": "...", "external_streamer": true|false}, the latter optional)
+    }
   end
 
   defp send_json(conn, status, body) do
