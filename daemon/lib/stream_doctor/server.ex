@@ -113,7 +113,7 @@ defmodule StreamDoctor.Server do
     case parse_file_input(path, input) do
       {:ok, parsed} ->
         {:ok, _supervisor, pid} =
-          start_child({StreamDoctor.Streamer.FilePipeline, input: parsed, path: path})
+          start_child({StreamDoctor.Streamer.Pipeline, input: parsed, path: path})
 
         Process.monitor(pid)
         {:noreply, %{state | writes: Map.put(state.writes, pid, {from, path})}}

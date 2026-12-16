@@ -1,11 +1,11 @@
-defmodule StreamDoctor.Streamer.FilePipelineTest do
+defmodule StreamDoctor.Streamer.Output.MP4Test do
   use ExUnit.Case, async: true
 
   import Membrane.Testing.Assertions
 
   alias Membrane.{AAC, H264, Testing}
   alias StreamDoctor.OptionsParser
-  alias StreamDoctor.Streamer.{FilePipeline, Input}
+  alias StreamDoctor.Streamer.{Input, Pipeline}
 
   @synthetic %{"duration" => 2, "video" => %{"width" => 320, "height" => 240}}
 
@@ -31,7 +31,7 @@ defmodule StreamDoctor.Streamer.FilePipelineTest do
 
   defp write(path, input) do
     {:ok, parsed} = OptionsParser.Input.parse(input)
-    {:ok, _supervisor, pid} = FilePipeline.start_link(input: parsed, path: path)
+    {:ok, _supervisor, pid} = Pipeline.start_link(input: parsed, path: path)
     ref = Process.monitor(pid)
     assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 30_000
   end
