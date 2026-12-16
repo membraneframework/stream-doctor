@@ -134,25 +134,6 @@ and a stream that never ends.
 A `GET /streamer` reports the settings as the daemon resolved them, with every
 default filled in, so a test can assert on what it actually got.
 
-### Producing a marked file
-
-Some platforms can only publish a file you upload. `writeMarkedFile` takes the
-same `input` as the streamer and has the daemon write it, marked, to an `.mp4`
-as fast as it encodes. A synthetic input requires `duration` (seconds); a file
-is your own MP4:
-
-```ts
-await stream_doc.writeMarkedFile("marked.mp4", { synthetic: { duration: 60 } });
-await stream_doc.writeMarkedFile("marked.mp4", { file: "clip.mp4" });
-```
-
-Marking a file draws the marker bar over its picture and replaces its audio
-with the marker tones.
-
-The path is on the daemon's machine. If the platform loops the file, the frame
-numbers restart and `frame_sequence` reports a fault at each loop. Regenerate
-the file after upgrading stream-doctor, since the marker format may change.
-
 To try it against a local pipeline, start one of the examples (they need
 ffmpeg and python3):
 
@@ -184,7 +165,6 @@ them) and speaks JSON:
   `GET /streamer`, `DELETE /streamer`,
 * `POST /viewers` `{"hls_url": "https://....m3u8"}`, `GET /viewers/:id`,
   `DELETE /viewers/:id`,
-* `POST /files` `{"path": "marked.mp4", "input": {"synthetic": {"duration": 60}}}`,
 * `GET /status`.
 
 Metrics collected by a viewer or the streamer are returned under `metrics`.
