@@ -1,49 +1,31 @@
-import { session, type Streamer, type Viewer } from "stream-doctor";
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { session } from "stream-doctor";
 
 const RTMP_URL = "rtmp://127.0.0.1:1935/live/test";
 const HLS_URL = "http://127.0.0.1:8123/index.m3u8";
-const SAMPLES = 20;
-const SAMPLE_INTERVAL_MS = 1000;
+const SECONDS = 20;
 
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
-
-console.log("Starting the Stream Doctor daemon...");
 const doctor = await session();
+after(() => doctor.close());
 
-let streamer: Streamer | undefined;
-let viewer: Viewer | undefined;
-
-try {
-  console.log(`Watching ${HLS_URL}...`);
-  viewer = await doctor.watch(HLS_URL);
-
-  console.log(`Publishing a synthetic stream to ${RTMP_URL}...`);
-  streamer = doctor.publish(RTMP_URL, { synthetic: {} });
+test("no video frames are missing", async () => {
+  const viewer = await doctor.addViewer(HLS_URL);
+  const streamer = doctor.startStreamer(RTMP_URL, { synthetic: {} });
   await streamer.waitUntilLive();
-  console.log("Stream is live.");
 
-  let missing = null;
-  for (let i = 0; i < SAMPLES; i++) {
-    await sleep(SAMPLE_INTERVAL_MS);
-    const video = (await viewer.metrics()).frames?.video;
-    missing = video?.missing.count ?? null;
+  for (let i = 0; i < SECONDS; i++) {
+    await sleep(1000);
+    const video = (await viewer.metrics()).frame_sequence?.video;
     console.log(
-      missing === null
-        ? "Video frames: not measured yet"
-        : `Video frames: ${missing} missing, ${video?.duplicated.count} duplicated, ${video?.reordered.count} reordered`,
+      `Video frames: ${video?.missing.total_count ?? "?"} missing, ` +
+        `${video?.duplicated.total_count ?? "?"} duplicated, ` +
+        `${video?.reordered.total_count ?? "?"} reordered`,
     );
   }
 
-  const pass = missing === 0;
-  console.log(
-    pass
-      ? "PASS: no video frames are missing"
-      : `FAIL: expected 0 missing video frames, received ${missing}`,
-  );
-  process.exitCode = pass ? 0 : 1;
-} finally {
-  await viewer?.stop();
-  await streamer?.stop();
-  await doctor.close();
-}
+  await streamer.stop();
+  const metrics = await viewer.stop();
+  assert.equal(metrics.frame_sequence?.video.missing.total_count, 0);
+});

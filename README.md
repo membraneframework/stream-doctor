@@ -22,15 +22,15 @@ through a list of manual checks before a release.
 </p>
 
 ```ts
-const viewer = await session.watch(hlsUrl);
-const streamer = session.publish(rtmpUrl, { synthetic: {} });
+const viewer = await session.addViewer(hlsUrl);
+const streamer = session.startStreamer(rtmpUrl, { synthetic: {} });
 await streamer.waitUntilLive();
 // ... let it measure ...
 const metrics = await viewer.stop();
 
-expect(metrics.frames.video.missing.count).toBe(0);
-expect(Math.abs(metrics.av_drift.drift_ms)).toBeLessThan(50);
-expect(metrics.time_to_first_frame.ms).toBeLessThan(5000);
+expect(metrics.frame_sequence.video.missing.total_count).toBe(0);
+expect(Math.abs(metrics.desync.audio_ahead_ms.median)).toBeLessThan(50);
+expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
 ```
 
 > **Early preview.** It covers RTMP in and HLS out today. The planned scope is
@@ -42,13 +42,66 @@ expect(metrics.time_to_first_frame.ms).toBeLessThan(5000);
 
 | Metric | What it catches |
 |---|---|
-| `av_drift` | Audio and video out of sync, in milliseconds |
-| `frames` | Video frames or audio lost, repeated or reordered |
+| `desync` | Audio and video out of sync, in milliseconds |
+| `frame_sequence` | Video frames or audio lost, repeated or reordered |
 | `time_to_first_frame` | A slow start, from publishing to the first segment being available |
 | `availability_latency` | Delay between a frame being sent and being downloadable |
 | `playlist_age` | A playlist that stops getting new segments |
 | `playlist_requests` | Playlist reloads that fail, time out or respond slowly |
+| `content` | A black picture or silent audio |
 | `rtmp_publish` | An ingest that refuses or drops the RTMP publish |
+
+<details>
+<summary>An excerpt of the metrics from the frame dropping run above</summary>
+
+```json
+{
+  "frame_sequence": {
+    "status": "measured",
+    "method": "markers",
+    "video": {
+      "missing": {
+        "events": [
+          { "count": 9, "frame": 81 },
+          { "count": 9, "frame": 126 }
+        ],
+        "total_count": 99,
+        "max_in_a_row": 9
+      },
+      "duplicated": { "events": [], "total_count": 0, "max_repeated": 0 },
+      "reordered": { "events": [], "total_count": 0, "max_depth": 0 }
+    }
+  },
+  "desync": {
+    "status": "measured",
+    "video_frame_duration_ms": 33,
+    "audio_ahead_ms": {
+      "max": 11,
+      "min": -19,
+      "median": -19,
+      "avg": -18.9,
+      "std_dev": 1.8,
+      "recent": [-19, -19, -19]
+    }
+  },
+  "time_to_first_frame": { "status": "measured", "value_ms": 3613 }
+}
+```
+
+</details>
+
+## How it works
+
+```mermaid
+flowchart LR
+  S[streamer] -- "RTMP, marked audio and video" --> P[your pipeline]
+  P -- HLS --> V[viewers]
+  V --> M[metrics]
+```
+
+The stream carries markers in both audio and video that identify each moment
+of the source. Because a viewer can recover the original position from what
+it receives, it can measure exactly what the pipeline did to the stream.
 
 Built on the [Membrane Framework](https://membrane.stream) and
 [Boombox](https://hexdocs.pm/boombox).
@@ -139,10 +192,6 @@ Adding the viewer before starting the streamer is what lets `time_to_first_frame
 moment a segment becomes available leaves no trace to read afterwards, so a
 viewer that joins a stream already running reports `missed_first_frame` instead of a number.
 
-The stream carries markers in both audio and video that identify each moment
-of the source. Because a viewer can recover the original position from what
-it receives, it can measure exactly what the pipeline did to the stream.
-
 A synthetic input needs no media of your own: the daemon generates both tracks
 and marks them. `{ synthetic: {} }` gives 640x360 at 30 fps, 48 kHz mono AAC,
 and a stream that never ends.
@@ -150,30 +199,48 @@ and a stream that never ends.
 A `GET /streamer` reports the settings as the daemon resolved them, with every
 default filled in, so a test can assert on what it actually got.
 
-To try it against a local pipeline, start one of the examples (they need
-ffmpeg and python3):
+To try it against a local pipeline, clone the repository and start one of the
+examples (they need ffmpeg and python3):
 
 ```sh
+npm install --no-save stream-doctor # the examples import the package
 examples/working_infra.sh # a local RTMP -> HLS pipeline to measure against
 ```
 
-Then run [`examples/frames.ts`](examples/frames.ts) against it with
-`node examples/frames.ts`. It publishes a synthetic stream, so it needs no
-media of your own, and it passes when no video frames are missing.
+Then, in a second terminal, run [`examples/frames.ts`](examples/frames.ts)
+against it with `node examples/frames.ts` (Node 22.18+ runs TypeScript
+directly). It is a `node:test` test that publishes a synthetic stream, so it
+needs no media of your own, and it passes when no video frames are missing.
 `examples/dropping_infra.sh` is the same pipeline with 9 of every 45 video
-frames dropped, which the check should catch.
+frames dropped, which fails the test.
 
-[`examples/desync.ts`](examples/desync.ts) checks the audio and video sync
-the same way. It publishes an `.mp4` fixture, `test.mp4` in the current
-directory by default, or the path given as the first argument. The repository
-does not ship one, so bring any short file with both audio and video.
-`examples/buggy_infra.sh` is the same pipeline with the audio delayed by
-500 ms, which that check should catch.
+[`examples/desync.ts`](examples/desync.ts) tests the audio and video sync the
+same way. `examples/buggy_infra.sh` is the same pipeline with the audio
+delayed by 500 ms, which fails that test.
 
 `session()` spawns the daemon bundled with the npm package on a free port,
 `session({ port })` picks the port and `session({ binary })` the executable.
 To use a daemon you started yourself, pass `session({ daemonUrl: "http://..." })`,
 then nothing is spawned.
+
+## Running in CI
+
+The daemon binary arrives with the npm package, so a job only has to bring
+your pipeline up and run the tests:
+
+```yaml
+jobs:
+  stream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: ./start_pipeline.sh & # whatever starts your RTMP ingest and HLS output
+      - run: node --test
+```
 
 ## HTTP API
 
