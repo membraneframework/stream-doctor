@@ -50,11 +50,12 @@ export class Viewer {
     return metrics;
   }
 
-  async browserFrame(frameNumber: number, at: number): Promise<void> {
-    return api(
+  /** Reports that a browser showed frame `frameNumber` at `atMs` (Unix epoch milliseconds), for the `browser_latency` metric. */
+  async browserFrame(frameNumber: number, atMs: number): Promise<void> {
+    await api(
       "POST",
       `/viewers/${this.id}/browser_frame`,
-      { frame_number: frameNumber, at_ms: at },
+      { frame_number: frameNumber, at_ms: atMs },
       this.daemonUrl
     );
   }
