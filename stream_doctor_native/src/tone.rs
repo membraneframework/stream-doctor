@@ -1,61 +1,79 @@
-//! An audio marker made of `SYMBOL_MS` long symbols. Each symbol is a mix of sine tones from
-//! `FREQS`: the first one is always on and gives the decoder a reference level, the rest carry
-//! the symbol number as a Hamming(15,11) codeword extended with a parity bit over all of it.
-//! The check bits take the lowest tones and the `DATA_BITS` follow with the highest bit first.
-//! The symbol number wraps at `MAX_SYMBOL`.
+//! An audio marker made of `SYMBOL_MS` long symbols. Every symbol mixes a reference tone that is
+//! always on and gives the decoder a level to compare against, `GROUPS` groups of `GROUP_TONES`
+//! tones with exactly one tone on in each, and a ramp: a tone that climbs steadily for
+//! `RAMP_SYMBOLS` symbols and then starts again.
+//!
+//! Which tone of a group is on is a digit. The first `DATA_GROUPS` digits are the symbol number
+//! with the highest digit first, the rest are the check digits of a Hamming code over GF(4), so
+//! any two symbols differ in at least three groups. The symbol number wraps at `MAX_SYMBOL`.
 //!
 //! The decoder runs a Goertzel filter over the inner two thirds of the window, which makes it
-//! tolerant to a few ms of misalignment. A tone leans towards on when its power is above
-//! `REF_FLOOR` of the reference tone's. The floor is that low because codecs make high tones
-//! quieter than low ones. How far each tone sits from the floor is its confidence, and the symbol
-//! number whose codeword fits the confidences best wins, as long as it leads the runner-up by
-//! `MIN_LEAD`. That way a tone or two that a codec dropped or smeared does not lose the symbol.
-//! The reference tone itself has to clearly beat the guard bins `GUARD_OFFSET` Hz on either
-//! side of it, so that ordinary audio is not taken for a marker.
+//! tolerant to a few ms of misalignment. A codec changes how loud a tone is much more than which
+//! tone of a group is the loudest, so every tone only gets a confidence, how far its power sits
+//! from `REF_FLOOR` of the reference tone's, and the symbol number whose tones fit the
+//! confidences best wins, as long as it leads the runner-up by `MIN_LEAD`. The reference tone
+//! itself has to clearly beat the guard bins `GUARD_OFFSET` Hz on either side of it, so that
+//! ordinary audio is not taken for a marker.
+//!
+//! The tones say which symbol a window holds, the pitch of the ramp says where exactly in the
+//! window that symbol starts.
 //!
 //! Buffers are mono, signed 16-bit little-endian PCM passed as raw bytes. Lengths and offsets in
-//! the API are counted in bytes.
+//! the API are counted in bytes unless said otherwise.
 
 use crate::DecodingError;
 use std::{
     f64::consts::PI,
+    iter,
     ops::{Deref, DerefMut},
 };
 
-const SYMBOL_MS: u32 = 30;
+const SYMBOL_MS: u32 = 90;
 
-const DATA_BITS: u32 = 11;
-const MAX_SYMBOL: u32 = 1 << DATA_BITS;
+const GROUPS: usize = 8;
+const GROUP_TONES: usize = 4;
+const DATA_GROUPS: usize = 5;
+const MAX_SYMBOL: u32 = (GROUP_TONES as u32).pow(DATA_GROUPS as u32);
 
-const FREQS: [u32; 17] = [
-    500, 800, 1100, 1400, 1700, 2000, 2300, 2600, 2900, 3200, 3500, 3800, 4100, 4400, 4700, 5000,
-    5300,
-];
+const REFERENCE_FREQ: u32 = 500;
+const FIRST_TONE_FREQ: u32 = 1600;
+const TONE_SPACING: u32 = 150;
 
-/// The codeword position each tone after the reference carries. Positions 1 to 15 are the
-/// Hamming code, with its check bits at the powers of two, and position 0 is the overall parity.
-const TONE_POSITIONS: [u32; 16] = [0, 1, 2, 4, 8, 3, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15];
-const CHECK_TONES: usize = 5;
+const RAMP_START: f64 = 800.0;
+const RAMP_SPAN: f64 = 600.0;
+const RAMP_SYMBOLS: u32 = 8;
+const RAMP_GAIN: f64 = 2.0;
+const RAMP_SEARCH_STEPS: u32 = 16;
+
+/// Multiplication in GF(4), where addition is xor.
+const GF4_PRODUCTS: [[u8; GROUP_TONES]; GROUP_TONES] =
+    [[0, 0, 0, 0], [0, 1, 2, 3], [0, 2, 3, 1], [0, 3, 1, 2]];
+/// Each row weighs the data digits into one check digit.
+const CHECK_ROWS: [[u8; DATA_GROUPS]; GROUPS - DATA_GROUPS] =
+    [[1, 1, 0, 1, 1], [1, 0, 1, 1, 2], [0, 1, 1, 1, 3]];
 
 const AMPLITUDE: f64 = 3000.0;
 const SOURCE_GAIN: f64 = 0.5;
 
-const GUARD_OFFSET: u32 = 150;
+const GUARD_OFFSET: u32 = 100;
 const LOCAL_CONTRAST: f64 = 8.0;
 const REF_FLOOR: f64 = 0.05;
 
 const MAX_CONFIDENCE: f64 = 3.0;
-const MIN_LEAD: f64 = 3.0;
+const MIN_LEAD: f64 = 1.0;
 
 const MIN_SCORE: u32 = 10;
 const SCAN_SYMBOLS: u32 = 6;
 const BYTES_PER_SAMPLE: u32 = 2;
 
+/// The digit of every group, so the tone that is on in it.
+type Codeword = [u8; GROUPS];
+
 #[derive(Debug, PartialEq)]
 pub struct Tone {
     sample_rate: u32,
     symbol_length: u32,
-    codewords: Vec<u16>,
+    codewords: Vec<Codeword>,
 }
 
 struct Reading {
@@ -110,20 +128,24 @@ impl Tone {
     pub fn encode<'a>(&self, mut samples: S16leMut<'a>, symbol_number: u32) {
         self.check_window_size(samples.len());
         let samples = samples.as_chunks_mut::<2>().0;
+        let sample_rate = f64::from(self.sample_rate);
         let codeword = self.codewords[(symbol_number % MAX_SYMBOL) as usize];
-        let active_freqs: Vec<f64> = FREQS
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| *i == 0 || codeword >> (i - 1) & 1 == 1)
-            .map(|(_, freq)| f64::from(*freq))
-            .map(|freq| 2.0 * PI * freq / f64::from(self.sample_rate))
+        let active_freqs: Vec<f64> = iter::once(REFERENCE_FREQ)
+            .chain((0..GROUPS).map(|group| tone_freq(group, codeword[group])))
+            .map(|freq| 2.0 * PI * f64::from(freq) / sample_rate)
             .collect();
+        let ramp_position = (symbol_number % RAMP_SYMBOLS) * self.symbol_length;
 
         for (i, sample) in samples.iter_mut().enumerate() {
-            let tone = active_freqs
+            let ramp_time = f64::from(ramp_position + i as u32) / sample_rate;
+            let ramp =
+                f64::sin(2.0 * PI * (RAMP_START + self.ramp_rate() * ramp_time / 2.0) * ramp_time);
+            let tone = ((active_freqs
                 .iter()
-                .map(|freq| f64::sin(freq * i as f64) * AMPLITUDE)
+                .map(|freq| f64::sin(freq * i as f64))
                 .sum::<f64>()
+                + RAMP_GAIN * ramp)
+                * AMPLITUDE)
                 .round();
 
             let mixed = (f64::from(i16::from_le_bytes(*sample)) * SOURCE_GAIN + tone)
@@ -206,48 +228,97 @@ impl Tone {
         self.read(window).map(|reading| reading.symbol_number)
     }
 
+    /// Tells how many samples after the start of `window` the symbol `symbol_number` really
+    /// starts, negative when it starts before the window. `None` means that the ramp is not
+    /// within half a symbol of where that symbol number puts it.
+    #[must_use]
+    pub fn offset(&self, window: S16le, symbol_number: u32) -> Option<i32> {
+        self.check_window_size(window.len());
+        let inner = self.inner(window);
+        let sample_rate = f64::from(self.sample_rate);
+        let ramp_rate = self.ramp_rate();
+        // Undoing the climb turns the ramp into a steady tone, which the whole window can then locate.
+        let steady: Vec<(f64, f64)> = inner
+            .iter()
+            .enumerate()
+            .map(|(i, &sample)| {
+                let time = (i as f64 - inner.len() as f64 / 2.0) / sample_rate;
+                let hann = 0.5 - 0.5 * f64::cos(2.0 * PI * i as f64 / inner.len() as f64);
+                let (sin, cos) = (PI * ramp_rate * time * time).sin_cos();
+                let sample = f64::from(sample) * hann;
+                (sample * cos, -sample * sin)
+            })
+            .collect();
+        let power = |freq: f64| {
+            let (sin, cos) = (2.0 * PI * freq / sample_rate).sin_cos();
+            let (mut re, mut im, mut turn) = (0.0, 0.0, (1.0, 0.0));
+            for &(steady_re, steady_im) in &steady {
+                re += steady_re * turn.0 + steady_im * turn.1;
+                im += steady_im * turn.0 - steady_re * turn.1;
+                turn = (turn.0 * cos - turn.1 * sin, turn.0 * sin + turn.1 * cos);
+            }
+            re * re + im * im
+        };
+
+        let ramp_position = (symbol_number % RAMP_SYMBOLS) * self.symbol_length;
+        let expected = RAMP_START
+            + ramp_rate * f64::from(ramp_position + self.symbol_length / 2) / sample_rate;
+        let reach = ramp_rate * f64::from(self.symbol_length) / sample_rate / 2.0;
+        let step = 2.0 * reach / f64::from(RAMP_SEARCH_STEPS);
+        let coarse = (0..=RAMP_SEARCH_STEPS)
+            .max_by(|&a, &b| {
+                let freq = |i| expected - reach + step * f64::from(i);
+                power(freq(a)).total_cmp(&power(freq(b)))
+            })
+            .filter(|&loudest| loudest != 0 && loudest != RAMP_SEARCH_STEPS)?;
+
+        let centre = expected - reach + step * f64::from(coarse);
+        // The Hann window leaves a steady tone a quarter of its power.
+        let floor = REF_FLOOR * goertzel_power(&inner, REFERENCE_FREQ, self.sample_rate) / 4.0;
+        if power(centre) < floor {
+            return None;
+        }
+        let (mut low, mut high) = (centre - step, centre + step);
+        for _ in 0..30 {
+            let (lower, upper) = (low + (high - low) / 3.0, high - (high - low) / 3.0);
+            if power(lower) < power(upper) {
+                low = lower;
+            } else {
+                high = upper;
+            }
+        }
+        Some(((expected - (low + high) / 2.0) / ramp_rate * sample_rate).round() as i32)
+    }
+
     fn read(&self, window: S16le) -> Result<Reading, DecodingError> {
         self.check_window_size(window.len());
-        let window = window.as_chunks::<2>().0;
-        let margin = window.len() / 6;
-        let inner = &window[margin..window.len() - margin];
-        let samples: Vec<i16> = inner
-            .iter()
-            .map(|bytes| i16::from_le_bytes(*bytes))
-            .collect();
+        let samples = self.inner(window);
         let power = |freq| goertzel_power(&samples, freq, self.sample_rate);
 
-        let ref_power = power(FREQS[0]);
-        let ref_noise = power(FREQS[0] - GUARD_OFFSET).max(power(FREQS[0] + GUARD_OFFSET));
+        let ref_power = power(REFERENCE_FREQ);
+        let ref_noise =
+            power(REFERENCE_FREQ - GUARD_OFFSET).max(power(REFERENCE_FREQ + GUARD_OFFSET));
         if ref_power < LOCAL_CONTRAST * ref_noise.max(1.0e-9) {
             return Err(DecodingError::MarkersNotFound);
         }
 
-        let confidences: Vec<f64> = FREQS[1..]
-            .iter()
-            .map(|&freq| {
-                (power(freq) / (REF_FLOOR * ref_power))
-                    .ln()
-                    .clamp(-MAX_CONFIDENCE, MAX_CONFIDENCE)
+        let confidences: Vec<[f64; GROUP_TONES]> = (0..GROUPS)
+            .map(|group| {
+                [0, 1, 2, 3].map(|digit| {
+                    (power(tone_freq(group, digit)) / (REF_FLOOR * ref_power))
+                        .ln()
+                        .clamp(-MAX_CONFIDENCE, MAX_CONFIDENCE)
+                })
             })
             .collect();
-        let score = |codeword: u16| -> f64 {
-            confidences
-                .iter()
-                .enumerate()
-                .map(|(i, confidence)| {
-                    if codeword >> i & 1 == 1 {
-                        *confidence
-                    } else {
-                        -*confidence
-                    }
-                })
-                .sum()
-        };
 
         let (mut symbol_number, mut best, mut runner_up) = (0, f64::MIN, f64::MIN);
-        for (number, &codeword) in self.codewords.iter().enumerate() {
-            let score = score(codeword);
+        for (number, codeword) in self.codewords.iter().enumerate() {
+            let score: f64 = confidences
+                .iter()
+                .zip(codeword)
+                .map(|(group, &digit)| group[digit as usize])
+                .sum();
             if score > best {
                 (symbol_number, runner_up, best) = (number, best, score);
             } else if score > runner_up {
@@ -258,40 +329,48 @@ impl Tone {
             return Err(DecodingError::ParityMismatch);
         }
 
-        let heard = confidences
-            .iter()
-            .enumerate()
-            .filter(|(_, confidence)| **confidence > 0.0)
-            .fold(0u16, |heard, (i, _)| heard | 1 << i);
+        let loudest = confidences.iter().map(|group| {
+            (0..GROUP_TONES as u8)
+                .max_by(|&a, &b| group[a as usize].total_cmp(&group[b as usize]))
+                .unwrap()
+        });
         Ok(Reading {
             symbol_number: symbol_number as u32,
-            corrected: heard != self.codewords[symbol_number],
+            corrected: !loudest.eq(self.codewords[symbol_number]),
         })
+    }
+
+    fn inner(&self, window: S16le) -> Vec<i16> {
+        let window = window.as_chunks::<2>().0;
+        let margin = window.len() / 6;
+        window[margin..window.len() - margin]
+            .iter()
+            .map(|bytes| i16::from_le_bytes(*bytes))
+            .collect()
+    }
+
+    /// How fast the ramp climbs, in Hz per second.
+    fn ramp_rate(&self) -> f64 {
+        RAMP_SPAN * f64::from(self.sample_rate) / f64::from(RAMP_SYMBOLS * self.symbol_length)
     }
 }
 
-/// The tones of a symbol as a bit mask, bit `i` is the tone `FREQS[i + 1]`.
-fn codeword(symbol_number: u32) -> u16 {
-    let mut word = TONE_POSITIONS[CHECK_TONES..]
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| symbol_number >> (DATA_BITS - 1 - *i as u32) & 1 == 1)
-        .fold(0u16, |word, (_, position)| word | 1 << position);
-    for check in [1u32, 2, 4, 8] {
-        let covered = (1..16).filter(|position| position & check != 0 && word >> position & 1 == 1);
-        if covered.count() % 2 == 1 {
-            word |= 1 << check;
-        }
-    }
-    if word.count_ones() % 2 == 1 {
-        word |= 1;
-    }
+fn tone_freq(group: usize, digit: u8) -> u32 {
+    FIRST_TONE_FREQ + TONE_SPACING * (group * GROUP_TONES + digit as usize) as u32
+}
 
-    TONE_POSITIONS
-        .iter()
-        .enumerate()
-        .filter(|(_, position)| word >> **position & 1 == 1)
-        .fold(0u16, |tones, (i, _)| tones | 1 << i)
+fn codeword(symbol_number: u32) -> Codeword {
+    let mut codeword = [0; GROUPS];
+    for (i, digit) in codeword[..DATA_GROUPS].iter_mut().enumerate() {
+        let place = (GROUP_TONES as u32).pow((DATA_GROUPS - 1 - i) as u32);
+        *digit = (symbol_number / place % GROUP_TONES as u32) as u8;
+    }
+    for (i, row) in CHECK_ROWS.iter().enumerate() {
+        codeword[DATA_GROUPS + i] = (0..DATA_GROUPS).fold(0, |check, data| {
+            check ^ GF4_PRODUCTS[row[data] as usize][codeword[data] as usize]
+        });
+    }
+    codeword
 }
 
 #[must_use]
@@ -337,14 +416,14 @@ fn goertzel_power(samples: &[i16], freq: u32, sample_rate: u32) -> f64 {
 mod tests {
     use super::*;
 
-    #[test]
-    fn decode_round_trip() {
-        let tone = Tone::new(48_000);
-        for symbol in [0, 1, 42, MAX_SYMBOL - 1] {
-            let mut samples = vec![0u8; tone.symbol_bytes() as usize];
-            tone.encode(S16leMut(&mut samples), symbol);
-            assert_eq!(tone.decode(S16le(&samples)), Ok(symbol));
-        }
+    fn symbols(tone: &Tone, numbers: impl Iterator<Item = u32>) -> Vec<u8> {
+        numbers
+            .flat_map(|number| {
+                let mut samples = vec![0u8; tone.symbol_bytes() as usize];
+                tone.encode(S16leMut(&mut samples), number);
+                samples
+            })
+            .collect()
     }
 
     fn add_sines(samples: &mut [u8], sines: &[(f64, u32)]) {
@@ -355,63 +434,43 @@ mod tests {
                     gain * AMPLITUDE * f64::sin(2.0 * PI * f64::from(*freq) * i as f64 / 48_000.0)
                 })
                 .sum();
-            let mixed = f64::from(i16::from_le_bytes(*sample)) + added;
-            *sample = (mixed as i16).to_le_bytes();
+            *sample = ((f64::from(i16::from_le_bytes(*sample)) + added) as i16).to_le_bytes();
         }
     }
 
-    fn tones(symbol: u32) -> Vec<u32> {
-        (0..16)
-            .filter(|i| codeword(symbol) >> i & 1 == 1)
-            .map(|i| FREQS[i + 1])
-            .collect()
+    #[test]
+    fn decode_round_trip() {
+        let tone = Tone::new(48_000);
+        for symbol in [0, 1, 42, MAX_SYMBOL - 1] {
+            let samples = symbols(&tone, iter::once(symbol));
+            assert_eq!(tone.decode(S16le(&samples)), Ok(symbol));
+        }
     }
 
     #[test]
-    fn codewords_differ_in_at_least_four_tones() {
-        let codewords: Vec<u16> = (0..MAX_SYMBOL).map(codeword).collect();
+    fn codewords_differ_in_at_least_three_groups() {
+        let codewords: Vec<Codeword> = (0..MAX_SYMBOL).map(codeword).collect();
         for (i, a) in codewords.iter().enumerate() {
             for b in &codewords[i + 1..] {
-                assert!((a ^ b).count_ones() >= 4);
+                assert!(a.iter().zip(b).filter(|(a, b)| a != b).count() >= 3);
             }
         }
     }
 
     #[test]
-    fn decode_survives_codec_smearing() {
+    fn decode_repairs_a_group_with_the_wrong_tone_loudest() {
         let tone = Tone::new(48_000);
-        let mut samples = vec![0u8; tone.symbol_bytes() as usize];
-        tone.encode(S16leMut(&mut samples), 42);
-        let on = tones(42)[0];
-        let off = FREQS[1..]
-            .iter()
-            .find(|freq| !tones(42).contains(freq))
-            .unwrap();
-        // Half of a tone's amplitude next to it and 30% of it leaked into a tone that is off.
-        add_sines(&mut samples, &[(0.5, on + GUARD_OFFSET), (0.3, *off)]);
+        let mut samples = symbols(&tone, iter::once(42));
+        let wrong_digit = (codeword(42)[2] + 1) % GROUP_TONES as u8;
+        add_sines(&mut samples, &[(2.0, tone_freq(2, wrong_digit))]);
         assert_eq!(tone.decode(S16le(&samples)), Ok(42));
     }
 
     #[test]
-    fn decode_repairs_a_dropped_tone() {
-        let tone = Tone::new(48_000);
-        for dropped in tones(1234) {
-            let mut samples = vec![0u8; tone.symbol_bytes() as usize];
-            tone.encode(S16leMut(&mut samples), 1234);
-            add_sines(&mut samples, &[(-1.0, dropped)]);
-            assert_eq!(tone.decode(S16le(&samples)), Ok(1234));
-        }
-    }
-
-    #[test]
-    fn decode_gives_up_on_two_dropped_tones() {
+    fn decode_gives_up_when_no_group_has_a_tone() {
         let tone = Tone::new(48_000);
         let mut samples = vec![0u8; tone.symbol_bytes() as usize];
-        tone.encode(S16leMut(&mut samples), 1234);
-        add_sines(
-            &mut samples,
-            &[(-1.0, tones(1234)[0]), (-1.0, tones(1234)[1])],
-        );
+        add_sines(&mut samples, &[(1.0, REFERENCE_FREQ)]);
         assert_eq!(
             tone.decode(S16le(&samples)),
             Err(DecodingError::ParityMismatch)
@@ -422,15 +481,38 @@ mod tests {
     fn alignment_does_not_count_corrected_symbols() {
         let tone = Tone::new(48_000);
         let symbol_bytes = tone.symbol_bytes() as usize;
-        let mut samples = vec![0u8; symbol_bytes * (SCAN_SYMBOLS as usize + 1)];
-        for (i, chunk) in samples.chunks_exact_mut(symbol_bytes).enumerate() {
-            tone.encode(S16leMut(chunk), 100 + i as u32);
-            add_sines(chunk, &[(-1.0, tones(100 + i as u32)[0])]);
-        }
-        assert_eq!(
-            tone.find_alignment(S16le(&samples)),
-            Err(DecodingError::MarkersNotFound)
+        let mut samples = symbols(&tone, 100..100 + SCAN_SYMBOLS);
+        let clean = tone.alignment_score(S16le(&samples), 0);
+        let wrong_digit = (codeword(100)[2] + 1) % GROUP_TONES as u8;
+        add_sines(
+            &mut samples[..symbol_bytes],
+            &[(2.0, tone_freq(2, wrong_digit))],
         );
+        assert_eq!(tone.decode(S16le(&samples[..symbol_bytes])), Ok(100));
+        assert_eq!(tone.alignment_score(S16le(&samples), 0), clean - 3);
+    }
+
+    #[test]
+    fn offset_tells_where_the_symbol_starts() {
+        let tone = Tone::new(48_000);
+        let symbol_bytes = tone.symbol_bytes() as usize;
+        let samples = symbols(&tone, 40..44);
+        for late in [-300i32, 0, 7, 300] {
+            let start = (symbol_bytes as i32 - late * 2) as usize;
+            let window = S16le(&samples[start..start + symbol_bytes]);
+            let offset = tone.offset(window, 41).unwrap();
+            assert!(
+                (offset - late).abs() <= 1,
+                "found {offset}, expected {late}"
+            );
+        }
+    }
+
+    #[test]
+    fn offset_is_unknown_for_another_symbol() {
+        let tone = Tone::new(48_000);
+        let samples = symbols(&tone, iter::once(41));
+        assert_eq!(tone.offset(S16le(&samples), 44), None);
     }
 
     #[test]
@@ -438,10 +520,8 @@ mod tests {
         let tone = Tone::new(48_000);
         let symbol_bytes = tone.symbol_bytes() as usize;
         let offset = symbol_bytes / 3;
-        let mut samples = vec![0u8; symbol_bytes * (SCAN_SYMBOLS as usize + 2)];
-        for (i, chunk) in samples[offset..].chunks_exact_mut(symbol_bytes).enumerate() {
-            tone.encode(S16leMut(chunk), 100 + i as u32);
-        }
+        let mut samples = vec![0u8; offset];
+        samples.extend(symbols(&tone, 100..102 + SCAN_SYMBOLS));
         let found = tone.find_alignment(S16le(&samples)).unwrap() as usize;
         let step = symbol_bytes / 16;
         assert!(
@@ -461,7 +541,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "expected at least 20160 bytes")]
+    #[should_panic(expected = "expected at least 60480 bytes")]
     fn find_alignment_panics_on_a_short_buffer() {
         let tone = Tone::new(48_000);
         let samples = vec![0u8; tone.symbol_bytes() as usize * SCAN_SYMBOLS as usize];
@@ -469,7 +549,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "expected a window of 2880 bytes")]
+    #[should_panic(expected = "expected a window of 8640 bytes")]
     fn panics_on_a_window_of_the_wrong_size() {
         Tone::new(48_000).decode(S16le(&[0; 1000])).ok();
     }
