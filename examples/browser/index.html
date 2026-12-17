@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>stream-doctor browser latency</title>
+    <script type="importmap">
+      { "imports": { "stream-doctor/browser": "/sdk/browser.js" } }
+    </script>
+  </head>
+  <body>
+    <video muted autoplay playsinline></video>
+    <pre id="report"></pre>
+
+    <script type="module">
+      import Hls from "https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.mjs";
+      import { Viewer, watch } from "stream-doctor/browser";
+
+      const video = document.querySelector("video");
+      const report = document.querySelector("#report");
+
+      const hls = new Hls({ liveSyncOnStallIncrease: 0, maxLiveSyncPlaybackRate: 1.5 });
+      hls.loadSource("/hls/index.m3u8");
+      hls.attachMedia(video);
+
+      const viewerId = new URLSearchParams(location.search).get("viewer");
+      const viewer = new Viewer(new URL("/daemon", location.href).href, viewerId);
+
+      watch(video, (frameNumber, atMs) => viewer.browserFrame(frameNumber, atMs));
+
+      setInterval(async () => {
+        const { browser_latency } = await viewer.metrics();
+        report.textContent = JSON.stringify(browser_latency, null, 2);
+      }, 1000);
+    </script>
+  </body>
+</html>
