@@ -1,0 +1,6 @@
+{
+  "extends": ["./tsconfig.build.json", "./tsconfig.browser.json"],
+  "compilerOptions": {
+    "noEmit": false
+  }
+}

@@ -7,5 +7,5 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "include": ["src/stream_doctor.ts", "src/browser.ts"]
+  "include": ["src/stream_doctor.ts"]
 }

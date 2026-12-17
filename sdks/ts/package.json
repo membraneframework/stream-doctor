@@ -27,10 +27,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && tsc -p tsconfig.browser.build.json",
     "prepack": "npm run build:wasm && npm run build",
     "test": "node --test src/*.test.ts",
-    "lint": "tsc --noEmit && eslint src && prettier --check src",
+    "lint": "tsc --noEmit && tsc --noEmit -p tsconfig.browser.json && eslint src && prettier --check src",
     "format": "prettier --write src",
     "build:wasm": "cargo build --release --target wasm32-unknown-unknown -p stream_doctor_native_wasm && wasm-bindgen --target web --out-dir wasm ../../target/wasm32-unknown-unknown/release/stream_doctor_native_wasm.wasm"
   },
