@@ -86,6 +86,8 @@ export type StreamerInput =
 
 export type MetricStatus = "waiting" | "measured";
 
+export type RequireStreamerMetricStatus = MetricStatus | "not_measured";
+
 /** Over all samples, in milliseconds. */
 export interface Distribution {
   min: number;
@@ -122,7 +124,7 @@ export interface Desync {
 
 /** Time from the streamer starting to the first segment appearing; needs `addViewer()` before `startStreamer()`. */
 export interface TimeToFirstFrame {
-  status: MetricStatus | "missed_first_frame" | "no_streamer" | "not_measured";
+  status: RequireStreamerMetricStatus | "missed_first_frame" | "no_streamer";
   value_ms: number | null;
 }
 
@@ -167,7 +169,7 @@ export interface FrameSequence {
 
 /** How long a frame takes to become downloadable. */
 export interface AvailabilityLatency {
-  status: MetricStatus | "not_measured";
+  status: RequireStreamerMetricStatus;
   latency_ms: Distribution | null;
 }
 
