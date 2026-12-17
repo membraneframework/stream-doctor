@@ -76,11 +76,6 @@ pub struct Tone {
     codewords: Vec<Codeword>,
 }
 
-struct Reading {
-    symbol_number: u32,
-    corrected: bool,
-}
-
 /// Mutable mono PCM with signed 16-bit little-endian samples, as raw bytes.
 pub struct S16leMut<'a>(pub &'a mut [u8]);
 
@@ -196,27 +191,24 @@ impl Tone {
     }
 
     fn alignment_score(&self, samples: S16le, offset: u32) -> u32 {
-        // A window that straddles two symbols can still be corrected into a number, so only clean readings count here.
-        let results: Vec<Option<u32>> = samples[(offset * BYTES_PER_SAMPLE) as usize..]
+        let results: Vec<Result<u32, DecodingError>> = samples
+            [(offset * BYTES_PER_SAMPLE) as usize..]
             .chunks_exact(self.symbol_bytes() as usize)
             .take(SCAN_SYMBOLS as usize)
-            .map(|window| match self.read(S16le(window)) {
-                Ok(reading) if !reading.corrected => Some(reading.symbol_number),
-                _ => None,
-            })
+            .map(|window| self.decode(S16le(window)))
             .collect();
 
-        let clean_score = results.iter().flatten().count() as u32;
+        let decoded_score = results.iter().filter(|r| r.is_ok()).count() as u32;
 
         let sequence_score = results
             .windows(2)
             .filter(|pair| match pair {
-                [Some(a), Some(b)] => (*a + 1) % MAX_SYMBOL == *b,
+                [Ok(a), Ok(b)] => (*a + 1) % MAX_SYMBOL == *b,
                 _ => false,
             })
             .count() as u32;
 
-        clean_score + 2 * sequence_score
+        decoded_score + 2 * sequence_score
     }
 
     /// Decodes the symbol carried by one symbol-length window of samples.
@@ -225,7 +217,45 @@ impl Tone {
     /// Fails with `MarkersNotFound` when the reference tone is missing,
     /// or `ParityMismatch` when no symbol number fits the tones clearly better than the rest.
     pub fn decode(&self, window: S16le) -> Result<u32, DecodingError> {
-        self.read(window).map(|reading| reading.symbol_number)
+        self.check_window_size(window.len());
+        let samples = self.inner(window);
+        let power = |freq| goertzel_power(&samples, freq, self.sample_rate);
+
+        let ref_power = power(REFERENCE_FREQ);
+        let ref_noise =
+            power(REFERENCE_FREQ - GUARD_OFFSET).max(power(REFERENCE_FREQ + GUARD_OFFSET));
+        if ref_power < LOCAL_CONTRAST * ref_noise.max(1.0e-9) {
+            return Err(DecodingError::MarkersNotFound);
+        }
+
+        let confidences: Vec<[f64; GROUP_TONES]> = (0..GROUPS)
+            .map(|group| {
+                [0, 1, 2, 3].map(|digit| {
+                    (power(tone_freq(group, digit)) / (REF_FLOOR * ref_power))
+                        .ln()
+                        .clamp(-MAX_CONFIDENCE, MAX_CONFIDENCE)
+                })
+            })
+            .collect();
+
+        let (mut symbol_number, mut best, mut runner_up) = (0, f64::MIN, f64::MIN);
+        for (number, codeword) in self.codewords.iter().enumerate() {
+            let score: f64 = confidences
+                .iter()
+                .zip(codeword)
+                .map(|(group, &digit)| group[digit as usize])
+                .sum();
+            if score > best {
+                (symbol_number, runner_up, best) = (number, best, score);
+            } else if score > runner_up {
+                runner_up = score;
+            }
+        }
+        if best - runner_up < MIN_LEAD {
+            return Err(DecodingError::ParityMismatch);
+        }
+
+        Ok(symbol_number as u32)
     }
 
     /// Tells how many samples after the start of `window` the symbol `symbol_number` really
@@ -288,56 +318,6 @@ impl Tone {
             }
         }
         Some(((expected - (low + high) / 2.0) / ramp_rate * sample_rate).round() as i32)
-    }
-
-    fn read(&self, window: S16le) -> Result<Reading, DecodingError> {
-        self.check_window_size(window.len());
-        let samples = self.inner(window);
-        let power = |freq| goertzel_power(&samples, freq, self.sample_rate);
-
-        let ref_power = power(REFERENCE_FREQ);
-        let ref_noise =
-            power(REFERENCE_FREQ - GUARD_OFFSET).max(power(REFERENCE_FREQ + GUARD_OFFSET));
-        if ref_power < LOCAL_CONTRAST * ref_noise.max(1.0e-9) {
-            return Err(DecodingError::MarkersNotFound);
-        }
-
-        let confidences: Vec<[f64; GROUP_TONES]> = (0..GROUPS)
-            .map(|group| {
-                [0, 1, 2, 3].map(|digit| {
-                    (power(tone_freq(group, digit)) / (REF_FLOOR * ref_power))
-                        .ln()
-                        .clamp(-MAX_CONFIDENCE, MAX_CONFIDENCE)
-                })
-            })
-            .collect();
-
-        let (mut symbol_number, mut best, mut runner_up) = (0, f64::MIN, f64::MIN);
-        for (number, codeword) in self.codewords.iter().enumerate() {
-            let score: f64 = confidences
-                .iter()
-                .zip(codeword)
-                .map(|(group, &digit)| group[digit as usize])
-                .sum();
-            if score > best {
-                (symbol_number, runner_up, best) = (number, best, score);
-            } else if score > runner_up {
-                runner_up = score;
-            }
-        }
-        if best - runner_up < MIN_LEAD {
-            return Err(DecodingError::ParityMismatch);
-        }
-
-        let loudest = confidences.iter().map(|group| {
-            (0..GROUP_TONES as u8)
-                .max_by(|&a, &b| group[a as usize].total_cmp(&group[b as usize]))
-                .unwrap()
-        });
-        Ok(Reading {
-            symbol_number: symbol_number as u32,
-            corrected: !loudest.eq(self.codewords[symbol_number]),
-        })
     }
 
     fn inner(&self, window: S16le) -> Vec<i16> {
@@ -475,21 +455,6 @@ mod tests {
             tone.decode(S16le(&samples)),
             Err(DecodingError::ParityMismatch)
         );
-    }
-
-    #[test]
-    fn alignment_does_not_count_corrected_symbols() {
-        let tone = Tone::new(48_000);
-        let symbol_bytes = tone.symbol_bytes() as usize;
-        let mut samples = symbols(&tone, 100..100 + SCAN_SYMBOLS);
-        let clean = tone.alignment_score(S16le(&samples), 0);
-        let wrong_digit = (codeword(100)[2] + 1) % GROUP_TONES as u8;
-        add_sines(
-            &mut samples[..symbol_bytes],
-            &[(2.0, tone_freq(2, wrong_digit))],
-        );
-        assert_eq!(tone.decode(S16le(&samples[..symbol_bytes])), Ok(100));
-        assert_eq!(tone.alignment_score(S16le(&samples), 0), clean - 3);
     }
 
     #[test]
