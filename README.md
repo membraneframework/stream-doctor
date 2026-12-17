@@ -157,7 +157,7 @@ then nothing is spawned.
 ## HTTP API
 
 The TypeScript client above starts the binary for you. If you prefer to drive
-it directly, it listens on 127.0.0.1, port 4040 (`HOST` and `PORT` to change
+it directly, it listens on 127.0.0.1, port 4040 (`STREAM_DOCTOR_HOST` and `PORT` to change
 them) and speaks JSON:
 
 * `POST /streamer` `{"input": {"synthetic": {}}, "rtmp_url": "rtmp://..."}` or

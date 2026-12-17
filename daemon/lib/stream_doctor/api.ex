@@ -1,6 +1,6 @@
 defmodule StreamDoctor.Api do
   @moduledoc """
-  JSON API, listens on `HOST` (default 127.0.0.1) and `PORT` (default 4040).
+  JSON API, listens on `STREAM_DOCTOR_HOST` (default 127.0.0.1) and `PORT` (default 4040).
 
     * `POST/GET/DELETE /streamer` - `{"input", "rtmp_url"}`
     * `POST /viewers` - `{"hls_url"}`
