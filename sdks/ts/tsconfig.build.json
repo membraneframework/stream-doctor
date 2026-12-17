@@ -2,10 +2,10 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
-    "allowImportingTsExtensions": false,
+    "rewriteRelativeImportExtensions": true,
     "declaration": true,
     "rootDir": "src",
     "outDir": "dist"
   },
-  "include": ["src/stream_doctor.ts"]
+  "include": ["src/stream_doctor.ts", "src/browser.ts"]
 }
