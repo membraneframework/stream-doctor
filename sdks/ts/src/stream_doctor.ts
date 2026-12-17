@@ -17,7 +17,12 @@ const TERMINAL_STATUSES: Status[] = ["ended", "failed", "stopped"];
 
 /** Lifecycle state of a streamer or viewer. */
 export type Status =
-  "streaming" | "receiving" | "waiting_for_playlist" | "ended" | "failed" | "stopped";
+  | "streaming"
+  | "receiving"
+  | "waiting_for_playlist"
+  | "ended"
+  | "failed"
+  | "stopped";
 
 /** H.264 profiles the generator encodes to; the generator emits 8-bit I420, so 10-bit and 4:2:2 are out. */
 export type VideoProfile = "baseline" | "main" | "high";
@@ -82,7 +87,8 @@ export interface ResolvedSyntheticInput {
 
 /** What a streamer should send: a file the daemon reads, or an input it generates. */
 export type StreamerInput =
-  { file: string; synthetic?: never } | { file?: never; synthetic: SyntheticInput };
+  | { file: string; synthetic?: never }
+  | { file?: never; synthetic: SyntheticInput };
 
 export type MetricStatus = "waiting" | "measured";
 
@@ -111,6 +117,12 @@ export interface StreamerStatus {
   error: string | null;
   live: boolean;
   metrics: { rtmp_publish?: RtmpPublish; error?: string };
+}
+
+export interface BrowserLatency {
+  status: MetricStatus;
+  latency_ms: Distribution | null;
+  recent_samples_ms: number[];
 }
 
 /** How far audio runs ahead of video, as a viewer measures it; negative when it lags. */
@@ -218,6 +230,7 @@ export interface Content {
 
 /** Metrics collected by a viewer. */
 export interface Metrics {
+  browser_latency?: BrowserLatency;
   desync?: Desync;
   time_to_first_frame?: TimeToFirstFrame;
   frame_sequence?: FrameSequence;
@@ -476,6 +489,15 @@ class Viewer {
     );
     return metrics;
   }
+
+  async browserFrame(frameNumber: number, at: number): Promise<void> {
+    return api(
+      "POST",
+      `/viewers/${this.id}/browser_frame`,
+      { frame_number: frameNumber, at_ms: at },
+      this.daemonUrl
+    );
+  }
 }
 
 export type { Session, Streamer, Viewer };
@@ -498,7 +520,7 @@ async function spawnDaemon(
   const log = fs.openSync(LOG_FILE, "a");
   const child = spawn(binary, [], { stdio: ["pipe", log, log], detached: true, env });
   child.on("exit", () => fs.closeSync(log));
-  for (const deadline = Date.now() + 120_000; Date.now() < deadline;) {
+  for (const deadline = Date.now() + 120_000; Date.now() < deadline; ) {
     if (child.exitCode !== null) {
       throw new Error(`daemon exited with ${child.exitCode}, see ${LOG_FILE}`);
     }
