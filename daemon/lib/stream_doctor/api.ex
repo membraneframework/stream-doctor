@@ -6,6 +6,7 @@ defmodule StreamDoctor.Api do
     * `POST /viewers` - `{"hls_url"}`, optionally `"external_streamer"` (boolean)
     * `GET/DELETE /viewers/:id`
     * `GET /status`
+    * `POST /viewers/:id/browser_frame` - `{"frame_number", "at_ms"}`
   """
 
   use Plug.Router
@@ -77,6 +78,20 @@ defmodule StreamDoctor.Api do
     case Server.stop_viewer(id) do
       {:ok, viewer} -> send_json(conn, 200, viewer)
       {:error, :not_found} -> send_json(conn, 404, %{error: "no viewer #{id}"})
+    end
+  end
+
+  post "/viewers/:id/browser_frame" do
+    with %{"frame_number" => frame_number, "at_ms" => at_ms} <- conn.body_params,
+         :ok <- Server.browser_frame({id, frame_number, at_ms}) do
+      # what should the POST return?
+      send_json(conn, 202, %{})
+    else
+      {:error, :not_found} ->
+        send_json(conn, 404, %{error: "no viewer #{id}"})
+
+      _params ->
+        send_json(conn, 400, %{error: ~s(expected body {"frame_number": "...", "at_ms": "..."})})
     end
   end
 
