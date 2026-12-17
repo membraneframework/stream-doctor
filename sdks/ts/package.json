@@ -8,20 +8,31 @@
     "url": "git+https://github.com/membraneframework/stream-doctor.git"
   },
   "type": "module",
-  "exports": "./dist/stream_doctor.js",
+  "exports": {
+    ".": {
+      "types": "./dist/stream_doctor.d.ts",
+      "default": "./dist/stream_doctor.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    }
+  },
   "types": "./dist/stream_doctor.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "wasm"
   ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "prepack": "npm run build",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "prepack": "npm run build:wasm && npm run build",
     "test": "node --test src/*.test.ts",
     "lint": "tsc --noEmit && eslint src && prettier --check src",
-    "format": "prettier --write src"
+    "format": "prettier --write src",
+    "build:wasm": "cargo build --release --target wasm32-unknown-unknown -p stream_doctor_native_wasm && wasm-bindgen --target web --out-dir wasm ../../target/wasm32-unknown-unknown/release/stream_doctor_native_wasm.wasm"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

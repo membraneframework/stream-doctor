@@ -17,12 +17,20 @@ jobs:
         working-directory: sdks/ts
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.126
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: sdks/ts/package-lock.json
       - run: npm ci
+      - run: npm run build:wasm
       - run: npm run lint
       - run: npm test
 
