@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 import net, { type AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 const LOG_FILE = path.join(os.tmpdir(), "stream_doctor.log");
 
@@ -330,7 +332,7 @@ export async function session({
   return new Session(url, child, LOG_FILE);
 }
 
-/** Writes the marked synthetic stream, or a marked copy of your own MP4, to `path` on the daemon's machine, for platforms that only take a file; resolves once it is written. */
+/** Writes the marked synthetic stream, or a marked copy of your own MP4, to `path`, for platforms that only take a file; resolves once it is written. */
 export async function writeMarkedFile(
   path: string,
   input: { synthetic: SyntheticInput & { duration: number } } | { file: string },
@@ -338,7 +340,14 @@ export async function writeMarkedFile(
 ): Promise<void> {
   const s = await session(options);
   try {
-    await api("POST", "/files", { path, input }, s.daemonUrl);
+    const res = await fetch(s.daemonUrl + "/files", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ input }),
+    });
+    if (!res.ok || !res.body)
+      throw new Error(`POST /files: HTTP ${res.status}: ${await res.text()}`);
+    await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(path));
   } finally {
     await s.close();
   }

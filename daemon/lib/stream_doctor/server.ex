@@ -33,16 +33,16 @@ defmodule StreamDoctor.Server do
   end
 
   @spec write_file(term(), String.t()) ::
-          {:ok, %{path: String.t()}} | {:error, {:invalid_input, String.t()} | String.t()}
+          :ok | {:error, {:invalid_input, String.t()} | String.t()}
   def write_file(input, path) do
-    with {:ok, parsed} <- parse_file_input(input, path) do
+    with {:ok, parsed} <- parse_file_input(input) do
       {:ok, _supervisor, pid} =
         start_child({StreamDoctor.Streamer.Pipeline, input: parsed, path: path})
 
       ref = Process.monitor(pid)
 
       receive do
-        {:DOWN, ^ref, :process, ^pid, :normal} -> {:ok, %{path: path}}
+        {:DOWN, ^ref, :process, ^pid, :normal} -> :ok
         {:DOWN, ^ref, :process, ^pid, reason} -> {:error, inspect(reason)}
       end
     end
@@ -366,25 +366,15 @@ defmodule StreamDoctor.Server do
     end
   end
 
-  defp parse_file_input(input, path) do
-    with {:ok, parsed} <- parse_input(input) do
-      check_file_input(parsed, path)
+  defp parse_file_input(input) do
+    case parse_input(input) do
+      {:ok, {:synthetic, %{duration: nil}}} ->
+        {:error, {:invalid_input, "synthetic.duration is required to write a file"}}
+
+      result ->
+        result
     end
   end
-
-  defp check_file_input({:synthetic, %{duration: nil}}, _path) do
-    {:error, {:invalid_input, "synthetic.duration is required to write a file"}}
-  end
-
-  defp check_file_input({:file, file} = parsed, path) do
-    if Path.expand(file) == Path.expand(path) do
-      {:error, {:invalid_input, "path must differ from the input file"}}
-    else
-      {:ok, parsed}
-    end
-  end
-
-  defp check_file_input(parsed, _path), do: {:ok, parsed}
 
   defp broadcast(viewers, event) do
     viewers

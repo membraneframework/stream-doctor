@@ -60,18 +60,11 @@ defmodule StreamDoctor.ServerTest do
   end
 
   @tag :tmp_dir
-  test "writing a file replies with its path once it is written", %{tmp_dir: dir} do
+  test "writing a file replies once it is written", %{tmp_dir: dir} do
     path = Path.join(dir, "marked.mp4")
     synthetic = %{"duration" => 1, "video" => %{"width" => 320, "height" => 240}}
 
-    assert {:ok, %{path: ^path}} = Server.write_file(%{"synthetic" => synthetic}, path)
+    assert :ok = Server.write_file(%{"synthetic" => synthetic}, path)
     assert File.stat!(path).size > 0
-  end
-
-  test "writing a file over its own input is refused" do
-    assert {:error, {:invalid_input, reason}} =
-             Server.write_file(%{"file" => "clip.mp4"}, "./clip.mp4")
-
-    assert reason =~ "differ"
   end
 end

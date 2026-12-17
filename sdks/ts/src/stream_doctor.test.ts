@@ -58,7 +58,7 @@ const frameSequence = {
 };
 
 const routes: Record<string, (body: any) => object> = {
-  "POST /files": ({ path }) => ({ path }),
+  "POST /files": () => ({ marked: true }),
   "GET /status": () => ({ streamer: null, viewers: [] }),
   "POST /streamer": () => {
     streamerPolls = 0;
@@ -255,16 +255,18 @@ test("a viewer reports what the playlist declares about the stream", async () =>
   ]);
 });
 
-test("writeMarkedFile posts the path and settings to the daemon", async () => {
+test("writeMarkedFile posts the settings and writes the daemon's response to the path", async () => {
   requests = [];
+  const marked = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "stream-doctor-")), "marked.mp4");
   await writeMarkedFile(
-    "marked.mp4",
+    marked,
     { synthetic: { duration: 10, video: { width: 320 } } },
     { daemonUrl: url }
   );
   assert.deepEqual(requests[1], {
     method: "POST",
     path: "/files",
-    body: { path: "marked.mp4", input: { synthetic: { duration: 10, video: { width: 320 } } } },
+    body: { input: { synthetic: { duration: 10, video: { width: 320 } } } },
   });
+  assert.equal(fs.readFileSync(marked, "utf8"), JSON.stringify({ marked: true }));
 });

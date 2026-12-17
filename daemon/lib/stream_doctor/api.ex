@@ -5,7 +5,7 @@ defmodule StreamDoctor.Api do
     * `POST/GET/DELETE /streamer` - `{"input", "rtmp_url"}`
     * `POST /viewers` - `{"hls_url"}`, optionally `"external_streamer"` (boolean)
     * `GET/DELETE /viewers/:id`
-    * `POST /files` - `{"path", "input"}`, writes a marked MP4
+    * `POST /files` - `{"input"}`, responds with a marked MP4
     * `GET /status`
   """
 
@@ -83,15 +83,22 @@ defmodule StreamDoctor.Api do
 
   post "/files" do
     case conn.body_params do
-      %{"path" => path, "input" => input} when is_binary(path) ->
-        case Server.write_file(input, path) do
-          {:ok, file} -> send_json(conn, 201, file)
-          {:error, {:invalid_input, reason}} -> send_json(conn, 400, %{error: reason})
-          {:error, reason} -> send_json(conn, 500, %{error: reason})
+      %{"input" => input} ->
+        path =
+          Path.join(System.tmp_dir!(), "stream_doctor-#{System.unique_integer([:positive])}.mp4")
+
+        try do
+          case Server.write_file(input, path) do
+            :ok -> conn |> put_resp_content_type("video/mp4", nil) |> send_file(200, path)
+            {:error, {:invalid_input, reason}} -> send_json(conn, 400, %{error: reason})
+            {:error, reason} -> send_json(conn, 500, %{error: reason})
+          end
+        after
+          File.rm(path)
         end
 
       _params ->
-        send_json(conn, 400, %{error: ~s(expected body {"path": "...", "input": {...}})})
+        send_json(conn, 400, %{error: ~s(expected body {"input": {...}})})
     end
   end
 
