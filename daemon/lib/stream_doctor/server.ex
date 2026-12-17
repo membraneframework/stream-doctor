@@ -181,7 +181,7 @@ defmodule StreamDoctor.Server do
 
   @impl true
   def handle_call({:browser_frame, {id, frame_number, at_ms}}, _from, state) do
-    at_ms = at_ms - System.time_offset(:millisecond)
+    at_ms = at_ms - (System.os_time(:millisecond) - System.monotonic_time(:millisecond))
 
     case state.viewers[id] do
       nil ->
