@@ -4,7 +4,7 @@ defmodule StreamDoctor.MixProject do
   def project do
     [
       app: :stream_doctor,
-      version: "0.2.0-alpha.1",
+      version: "0.2.0-alpha.2",
       elixir: "~> 1.19",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
@@ -105,6 +105,7 @@ defmodule StreamDoctor.MixProject do
       {:bandit, "~> 1.5"},
       {:membrane_realtimer_plugin, "~> 0.11.1"},
       {:membrane_rtmp_plugin, "~> 0.29.6", override: true},
+      {:membrane_h26x_plugin, "~> 0.12.1", override: true},
       {:membrane_h264_ffmpeg_plugin, "~> 0.32"},
       {:membrane_raw_video_format, "~> 0.4"},
       {:membrane_raw_audio_format, "~> 0.12"},

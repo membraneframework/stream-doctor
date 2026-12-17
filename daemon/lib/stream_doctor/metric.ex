@@ -24,6 +24,8 @@ defmodule StreamDoctor.Metric do
              took_ms :: non_neg_integer()}
           | {:video_chunk_received, sequence_number :: non_neg_integer(),
              pts :: Membrane.Time.t()}
+          | {:video_picture_received, black? :: boolean(), pts :: Membrane.Time.t() | nil}
+          | {:audio_samples_received, silent? :: boolean(), pts :: Membrane.Time.t() | nil}
 
   @doc "Timebase of the `at_ms` fields above, shared by everything that stamps an event."
   @spec now_ms() :: integer()
@@ -45,31 +47,6 @@ defmodule StreamDoctor.Metric do
       candidate > last + div(max, 2) -> candidate - max
       true -> candidate
     end
-  end
-
-  @doc "Upper median of `samples`, nil when there are none."
-  @spec median([number()]) :: number() | nil
-  def median([]) do
-    nil
-  end
-
-  def median(samples) do
-    sorted = Enum.sort(samples)
-    Enum.at(sorted, div(length(sorted), 2))
-  end
-
-  @doc "Smallest, largest and upper median of `samples`, each nil when there are none."
-  @spec min_max_median([number()]) :: %{
-          min: number() | nil,
-          max: number() | nil,
-          median: number() | nil
-        }
-  def min_max_median(samples) do
-    %{
-      min: Enum.min(samples, fn -> nil end),
-      max: Enum.max(samples, fn -> nil end),
-      median: median(samples)
-    }
   end
 
   @doc "Key under which `report/1` results appear in summaries."

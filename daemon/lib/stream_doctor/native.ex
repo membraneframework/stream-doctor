@@ -16,4 +16,6 @@ defmodule StreamDoctor.Native do
   def tone_encode(_tone, _payload, _symbol_number), do: :erlang.nif_error(:nif_not_loaded)
   def tone_find_alignment(_tone, _payload), do: :erlang.nif_error(:nif_not_loaded)
   def tone_decode(_tone, _payload), do: :erlang.nif_error(:nif_not_loaded)
+
+  def video_black?(_frame, _width, _height), do: :erlang.nif_error(:nif_not_loaded)
 end

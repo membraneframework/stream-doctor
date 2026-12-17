@@ -34,7 +34,7 @@ defmodule StreamDoctor.ServerTest do
     {:ok, %{id: id}} = Server.start_viewer("http://cdn.example/live.m3u8")
     on_exit(fn -> Server.stop_viewer(id) end)
 
-    # Only the receiver asks for segments, and it does so once it has read the playlist.
+    # Only the viewer pipeline asks for segments, and it does so once it has read the playlist.
     assert_receive :segment_requested, 5_000
     assert {:ok, %{status: :receiving, error: nil}} = Server.viewer(id)
   end

@@ -1,24 +1,22 @@
 defmodule StreamDoctor.Metric.PlaylistRequests do
-  @max_samples 50
   @evidence 10
 
   @moduledoc """
   Counts how the media playlist reloads were answered and how long the answers took. The requests
   made before the playlist first listed a segment are not counted.
 
-  Returns a report with seven fields:
+  Returns a report with six fields:
     * `status` - `:waiting` until the first reload, `:measured` from then on
     * `requests` - the number of reloads
     * `failed` - the reloads answered with anything but a 200, timeouts and connection errors included
     * `timeouts` - the reloads that got no answer in time
     * `http_statuses` - the number of answers per HTTP status
-    * `response_ms` - the `min`, `max` and `median` time of up to #{@max_samples} newest answers, whatever their status
-    * `latest_samples` - the times of the #{@evidence} newest answers
+    * `response_ms` - the `min`, `max`, `median`, `avg`, `std_dev` and the #{@evidence} `recent` (oldest first) time of all answers, whatever their status, or `nil` before the first
   """
 
   @behaviour StreamDoctor.Metric
 
-  alias StreamDoctor.Metric
+  alias StreamDoctor.Metric.Distribution
 
   @impl true
   def name do
@@ -27,7 +25,14 @@ defmodule StreamDoctor.Metric.PlaylistRequests do
 
   @impl true
   def new(_opts) do
-    %{requests: 0, failed: 0, timeouts: 0, http_statuses: %{}, samples: []}
+    %{
+      requests: 0,
+      failed: 0,
+      timeouts: 0,
+      http_statuses: %{},
+      response_ms: Distribution.new(),
+      samples: []
+    }
   end
 
   @impl true
@@ -54,7 +59,8 @@ defmodule StreamDoctor.Metric.PlaylistRequests do
       | requests: state.requests + 1,
         failed: failed,
         http_statuses: Map.update(state.http_statuses, status, 1, &(&1 + 1)),
-        samples: Enum.take([took_ms | state.samples], @max_samples)
+        response_ms: Distribution.add(state.response_ms, took_ms),
+        samples: Enum.take([took_ms | state.samples], @evidence)
     }
   end
 
@@ -69,8 +75,8 @@ defmodule StreamDoctor.Metric.PlaylistRequests do
     |> Map.take([:requests, :failed, :timeouts, :http_statuses])
     |> Map.merge(%{
       status: if(state.requests == 0, do: :waiting, else: :measured),
-      response_ms: Metric.min_max_median(state.samples),
-      latest_samples: Enum.take(state.samples, @evidence)
+      response_ms:
+        Distribution.summary_with_recent(state.response_ms, Enum.reverse(state.samples))
     })
   end
 end
