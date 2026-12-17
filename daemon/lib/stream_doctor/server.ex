@@ -180,8 +180,11 @@ defmodule StreamDoctor.Server do
   @impl true
   def handle_call({:browser_frame, {id, frame_number, at_ms}}, _from, state) do
     at_ms = at_ms - System.time_offset(:millisecond)
+
     case state.viewers[id] do
-      nil -> {:reply, {:error, :not_found}, state}
+      nil ->
+        {:reply, {:error, :not_found}, state}
+
       viewer ->
         Collector.record(viewer.collector, {:browser_frame_shown, frame_number, at_ms})
         {:reply, :ok, state}

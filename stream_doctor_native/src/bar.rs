@@ -27,7 +27,7 @@ pub struct Bar {
     width: u32,
     height: u32,
     square_size: u32,
-    pub bar_top_y: u32,
+    bar_top_y: u32,
     square_top_y: u32,
     square_xs: [u32; TOTAL_SQUARES as usize],
 }
@@ -36,7 +36,7 @@ pub struct Bar {
 pub enum BarError {
     #[error("the frame is too narrow to fit all squares (needs {0} pixels)")]
     TooNarrow(u32),
-    #[error("the frame is too short to fit the bar (needs `{0}` pixels)")]
+    #[error("the frame is too short to fit the bar (needs {0} pixels)")]
     TooShort(u32),
 }
 
@@ -67,10 +67,8 @@ impl<'a> BarView<'a> {
     }
 
     fn run(&self, x: usize, row: usize, len: usize) -> impl Iterator<Item = u8> {
-        let start = self.idx(x, row);
-        self.bytes
+        self.bytes[self.idx(x, row)..]
             .iter()
-            .skip(start)
             .step_by(self.pixel_stride)
             .take(len)
             .copied()
@@ -114,6 +112,12 @@ impl Bar {
             square_top_y: height - gap - square_size,
             square_xs: from_fn(|i| pad_width + i as u32 * (square_size + gap)),
         })
+    }
+
+    /// The first row of the frame the bar covers; the bar runs from it to the bottom of the frame.
+    #[must_use]
+    pub fn top_row(&self) -> u32 {
+        self.bar_top_y
     }
 
     /// Draws the bar with `frame_number` on the frame. Changes `frame` in place.
@@ -293,6 +297,53 @@ mod tests {
     #[should_panic(expected = "expected an I420 frame of 640x360")]
     fn i420_decode_panics_on_a_frame_of_the_wrong_size() {
         Bar::new(640, 360).unwrap().decode_i420(&[128; 1000]).ok();
+    }
+
+    /// Crops the bar out of an I420 frame's Y plane into RGBA, the way a browser canvas would hand it
+    /// over, mapping each luma value to a pixel with `pixel`.
+    fn rgba_bar_from_i420(bar: &Bar, frame: &[u8], pixel: impl Fn(u8) -> [u8; 4]) -> Vec<u8> {
+        let y_plane = &frame[..(bar.width * bar.height) as usize];
+        y_plane[(bar.top_row() * bar.width) as usize..]
+            .iter()
+            .flat_map(|&luma| pixel(luma))
+            .collect()
+    }
+
+    #[test]
+    fn encodes_i420_and_decodes_rgba_bar() {
+        let (width, height) = (640, 360);
+        let bar = Bar::new(width, height).unwrap();
+        let frame_size = (width * height * 3 / 2) as usize;
+
+        let luma_to_px = |l| [255 - l, l, 0, 255];
+
+        for frame_number in [0, 1, 42, 12_345, MAX_FRAME - 1, MAX_FRAME + 7] {
+            let mut frame = vec![128; frame_size];
+            bar.encode(&mut frame, frame_number);
+            let rgba_bar_frame = rgba_bar_from_i420(&bar, &frame, luma_to_px);
+            assert_eq!(
+                bar.decode_rgba_bar(&rgba_bar_frame).ok(),
+                Some(frame_number % MAX_FRAME)
+            );
+        }
+
+        assert!(
+            bar.decode_rgba_bar(&rgba_bar_from_i420(
+                &bar,
+                &vec![128; frame_size],
+                luma_to_px
+            ))
+            .is_err()
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "expected an RGBA bar of 640x")]
+    fn rgba_decode_panics_on_a_bar_of_the_wrong_size() {
+        Bar::new(640, 360)
+            .unwrap()
+            .decode_rgba_bar(&[128; 1000])
+            .ok();
     }
 
     #[test]

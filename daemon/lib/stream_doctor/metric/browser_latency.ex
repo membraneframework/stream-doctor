@@ -3,8 +3,10 @@ defmodule StreamDoctor.Metric.BrowserLatency do
 
   @moduledoc """
   Measures how long a frame takes to get from the streamer to being shown in the browser, over all samples.
-  Returns a report with TODO fields:
-  *
+  Returns a report with three fields:
+    * `latency_ms` - the `min`, `median`, `max`, `avg` and `std_dev` of all samples, one per frame the browser reported: from when the streamer sent the frame to when the browser expected to display it.
+    * `recent_samples_ms` - the #{@evidence} newest samples, oldest first
+    * `status` - `:waiting` until the first sample is taken, `:measured` from then on
   """
 
   @behaviour StreamDoctor.Metric
@@ -37,19 +39,19 @@ defmodule StreamDoctor.Metric.BrowserLatency do
 
   @impl true
   def record({:browser_frame_shown, number, at}, state) do
-    {recv_at, sent} = Map.pop(state.sent, number)
+    {sent_at, sent} = Map.pop(state.sent, number)
 
     # `nil` can happen in 4 cases:
     # 1. A previous `:browser_frame_shown` event used up the timestamp, and is more accurate
     # 2. Decoding produced wrong marker
     # 3. Viewer joined mid-stream
     # 4. Latency was big enough to dupe the `@sent_window`
-    case recv_at do
+    case sent_at do
       nil ->
         state
 
-      recv_at ->
-        sample = at - recv_at
+      sent_at ->
+        sample = at - sent_at
 
         %{
           state

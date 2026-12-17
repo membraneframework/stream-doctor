@@ -76,16 +76,19 @@ defmodule StreamDoctor.Api do
   end
 
   post "/viewers/:id/browser_frame" do
-    with %{"frame_number" => frame_number, "at_ms" => at_ms} <- conn.body_params,
+    with %{"frame_number" => frame_number, "at_ms" => at_ms}
+         when is_integer(frame_number) and frame_number >= 0 and is_integer(at_ms) <-
+           conn.body_params,
          :ok <- Server.browser_frame({id, frame_number, at_ms}) do
-      # what should the POST return?
       send_json(conn, 202, %{})
     else
       {:error, :not_found} ->
         send_json(conn, 404, %{error: "no viewer #{id}"})
 
       _params ->
-        send_json(conn, 400, %{error: ~s(expected body {"frame_number": "...", "at_ms": "..."})})
+        send_json(conn, 400, %{
+          error: ~s(expected body {"frame_number": <non-negative integer>, "at_ms": <integer>})
+        })
     end
   end
 
