@@ -89,9 +89,17 @@ defmodule StreamDoctor.Api do
 
         try do
           case Server.write_file(input, path) do
-            :ok -> conn |> put_resp_content_type("video/mp4", nil) |> send_file(200, path)
-            {:error, {:invalid_input, reason}} -> send_json(conn, 400, %{error: reason})
-            {:error, reason} -> send_json(conn, 500, %{error: reason})
+            :ok ->
+              conn |> put_resp_content_type("video/mp4", nil) |> send_file(200, path)
+
+            {:error, {:invalid_input, reason}} ->
+              send_json(conn, 400, %{error: reason})
+
+            {:error, :too_many_files} ->
+              send_json(conn, 429, %{error: "too many files are being written, retry later"})
+
+            {:error, reason} ->
+              send_json(conn, 500, %{error: reason})
           end
         after
           File.rm(path)

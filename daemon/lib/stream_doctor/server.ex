@@ -33,17 +33,33 @@ defmodule StreamDoctor.Server do
   end
 
   @spec write_file(term(), String.t()) ::
-          :ok | {:error, {:invalid_input, String.t()} | String.t()}
+          :ok | {:error, {:invalid_input, String.t()} | :too_many_files | String.t()}
   def write_file(input, path) do
-    with {:ok, parsed} <- parse_file_input(input) do
-      {:ok, _supervisor, pid} =
-        start_child({StreamDoctor.Streamer.Pipeline, input: parsed, path: path})
-
+    with {:ok, parsed} <- parse_file_input(input),
+         {:ok, supervisor, pid} <- start_file_job(input: parsed, path: path) do
+      job = Process.monitor(supervisor)
       ref = Process.monitor(pid)
+      timeout = Application.fetch_env!(:stream_doctor, :file_timeout_ms)
 
+      result =
+        receive do
+          {:DOWN, ^ref, :process, ^pid, :normal} ->
+            :ok
+
+          {:DOWN, ^ref, :process, ^pid, {:shutdown, reason}} when is_binary(reason) ->
+            {:error, {:invalid_input, reason}}
+
+          {:DOWN, ^ref, :process, ^pid, reason} ->
+            {:error, inspect(reason)}
+        after
+          timeout ->
+            DynamicSupervisor.terminate_child(StreamDoctor.FileSupervisor, supervisor)
+            {:error, "the file was not written in #{timeout} ms"}
+        end
+
+      # the job holds its place in the FileSupervisor until its supervisor is down
       receive do
-        {:DOWN, ^ref, :process, ^pid, :normal} -> :ok
-        {:DOWN, ^ref, :process, ^pid, reason} -> {:error, inspect(reason)}
+        {:DOWN, ^job, :process, ^supervisor, _reason} -> result
       end
     end
   end
@@ -281,6 +297,15 @@ defmodule StreamDoctor.Server do
     DynamicSupervisor.start_child(StreamDoctor.WorkerSupervisor, spec)
   end
 
+  defp start_file_job(opts) do
+    spec = Supervisor.child_spec({StreamDoctor.Streamer.Pipeline, opts}, restart: :temporary)
+
+    case DynamicSupervisor.start_child(StreamDoctor.FileSupervisor, spec) do
+      {:error, :max_children} -> {:error, :too_many_files}
+      started -> started
+    end
+  end
+
   defp start_child_with_restarts(spec, restarts) do
     start_child({Restarter, [child: spec] ++ restarts})
   end
@@ -367,9 +392,15 @@ defmodule StreamDoctor.Server do
   end
 
   defp parse_file_input(input) do
+    max_duration = Application.fetch_env!(:stream_doctor, :max_file_duration_s)
+
     case parse_input(input) do
       {:ok, {:synthetic, %{duration: nil}}} ->
         {:error, {:invalid_input, "synthetic.duration is required to write a file"}}
+
+      {:ok, {:synthetic, %{duration: duration}}} when duration > max_duration ->
+        {:error,
+         {:invalid_input, "synthetic.duration is at most #{max_duration} to write a file"}}
 
       result ->
         result

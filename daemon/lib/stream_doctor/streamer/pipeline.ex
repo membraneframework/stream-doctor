@@ -44,7 +44,14 @@ defmodule StreamDoctor.Streamer.Pipeline do
 
   @impl true
   def handle_child_notification({:new_tracks, tracks}, :demuxer, _ctx, state) do
-    tracks |> Input.File.tracks() |> stream(%{}, state)
+    track_builders = Input.File.tracks(tracks)
+
+    if state.path && map_size(track_builders) < length(tracks) do
+      reason = "the file has a track that is not H264 or H265 video or AAC audio"
+      {[terminate: {:shutdown, reason}], state}
+    else
+      stream(track_builders, %{}, state)
+    end
   end
 
   @impl true
