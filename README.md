@@ -15,8 +15,8 @@ through a list of manual checks before a release.
 
 <p align="center">
   <sub>Two runs of <a href="examples/frames.ts">examples/frames.ts</a>, recorded
-  separately and shown side by side. The pipeline on the right drops 9 of
-  every 45 video frames. A viewer of its output would notice the stutter, but
+  separately and shown side by side. The pipeline on the right drops a fifth
+  of the video frames, in freezes of uneven length. A viewer of its output would notice the stutter, but
   not how much is lost. stream-doctor counts the missing frames and fails the
   test.</sub>
 </p>
@@ -52,39 +52,260 @@ expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
 | `rtmp_publish` | An ingest that refuses or drops the RTMP publish |
 
 <details>
-<summary>An excerpt of the metrics from the frame dropping run above</summary>
+<summary>The metrics from the frame dropping run above</summary>
 
 ```json
 {
-  "frame_sequence": {
-    "status": "measured",
-    "method": "markers",
-    "video": {
-      "missing": {
-        "events": [
-          { "count": 9, "frame": 81 },
-          { "count": 9, "frame": 126 }
-        ],
-        "total_count": 99,
-        "max_in_a_row": 9
-      },
-      "duplicated": { "events": [], "total_count": 0, "max_repeated": 0 },
-      "reordered": { "events": [], "total_count": 0, "max_depth": 0 }
-    }
-  },
   "desync": {
     "status": "measured",
-    "video_frame_duration_ms": 33,
     "audio_ahead_ms": {
       "max": 11,
       "min": -19,
       "median": -19,
       "avg": -18.9,
       "std_dev": 1.8,
-      "recent": [-19, -19, -19]
+      "recent": [
+        -19,
+        -19,
+        -19,
+        -19,
+        -19,
+        -19,
+        -19,
+        -19,
+        -19,
+        -19
+      ]
+    },
+    "video_frame_duration_ms": 33
+  },
+  "time_to_first_frame": {
+    "status": "measured",
+    "value_ms": 3849
+  },
+  "frame_sequence": {
+    "status": "measured",
+    "method": "markers",
+    "audio": {
+      "duplicated": {
+        "events": [
+          {
+            "count": 1,
+            "frame": 0
+          },
+          {
+            "count": 1,
+            "frame": 321
+          }
+        ],
+        "total_count": 2,
+        "max_repeated": 1
+      },
+      "missing": {
+        "events": [
+          {
+            "count": 1,
+            "frame": 154
+          },
+          {
+            "count": 1,
+            "frame": 160
+          },
+          {
+            "count": 1,
+            "frame": 192
+          },
+          {
+            "count": 1,
+            "frame": 288
+          },
+          {
+            "count": 1,
+            "frame": 320
+          },
+          {
+            "count": 1,
+            "frame": 384
+          },
+          {
+            "count": 1,
+            "frame": 480
+          },
+          {
+            "count": 1,
+            "frame": 538
+          },
+          {
+            "count": 1,
+            "frame": 544
+          },
+          {
+            "count": 1,
+            "frame": 576
+          }
+        ],
+        "total_count": 12,
+        "max_in_a_row": 1
+      },
+      "reordered": {
+        "events": [],
+        "total_count": 0,
+        "max_depth": 0
+      }
+    },
+    "video": {
+      "duplicated": {
+        "events": [],
+        "total_count": 0,
+        "max_repeated": 0
+      },
+      "missing": {
+        "events": [
+          {
+            "count": 20,
+            "frame": 30
+          },
+          {
+            "count": 5,
+            "frame": 85
+          },
+          {
+            "count": 5,
+            "frame": 120
+          },
+          {
+            "count": 20,
+            "frame": 180
+          },
+          {
+            "count": 5,
+            "frame": 235
+          },
+          {
+            "count": 5,
+            "frame": 270
+          },
+          {
+            "count": 20,
+            "frame": 330
+          },
+          {
+            "count": 5,
+            "frame": 385
+          },
+          {
+            "count": 5,
+            "frame": 420
+          },
+          {
+            "count": 20,
+            "frame": 480
+          }
+        ],
+        "total_count": 110,
+        "max_in_a_row": 20
+      },
+      "reordered": {
+        "events": [],
+        "total_count": 0,
+        "max_depth": 0
+      }
     }
   },
-  "time_to_first_frame": { "status": "measured", "value_ms": 3613 }
+  "availability_latency": {
+    "status": "measured",
+    "latency_ms": {
+      "max": 2046,
+      "min": 903,
+      "median": 1521,
+      "avg": 1455.5,
+      "std_dev": 425.9,
+      "recent": [
+        1521,
+        1165,
+        1144,
+        1954,
+        903,
+        2046
+      ]
+    }
+  },
+  "playlist_requests": {
+    "status": "measured",
+    "requests": 8,
+    "timeouts": 0,
+    "failed": 0,
+    "http_statuses": {
+      "200": 8
+    },
+    "response_ms": {
+      "max": 3,
+      "min": 1,
+      "median": 2,
+      "avg": 2,
+      "std_dev": 0.7,
+      "recent": [
+        2,
+        2,
+        3,
+        1,
+        2,
+        2,
+        3,
+        1
+      ]
+    }
+  },
+  "playlist_age": {
+    "status": "measured",
+    "stale": 0,
+    "age_ms": {
+      "max": 3477,
+      "min": 1283,
+      "median": 2641,
+      "avg": 2583.5,
+      "std_dev": 757.1,
+      "recent": [
+        2641,
+        2311,
+        2312,
+        3477,
+        1283,
+        3477
+      ]
+    },
+    "current_age_ms": 0,
+    "target_duration_ms": 3000
+  },
+  "content": {
+    "status": "measured",
+    "audio": {
+      "silence": {
+        "events": [],
+        "duration_ms": {
+          "max": null,
+          "min": null,
+          "total": 0,
+          "median": null,
+          "avg": null,
+          "std_dev": null
+        }
+      }
+    },
+    "video": {
+      "black": {
+        "events": [],
+        "duration_ms": {
+          "max": null,
+          "min": null,
+          "total": 0,
+          "median": null,
+          "avg": null,
+          "std_dev": null
+        }
+      }
+    }
+  }
 }
 ```
 
@@ -103,8 +324,7 @@ The stream carries markers in both audio and video that identify each moment
 of the source. Because a viewer can recover the original position from what
 it receives, it can measure exactly what the pipeline did to the stream.
 
-Built on the [Membrane Framework](https://membrane.stream) and
-[Boombox](https://hexdocs.pm/boombox).
+Built on the [Membrane Framework](https://membrane.stream).
 
 The project consists of:
 
@@ -211,8 +431,8 @@ Then, in a second terminal, run [`examples/frames.ts`](examples/frames.ts)
 against it with `node examples/frames.ts` (Node 22.18+ runs TypeScript
 directly). It is a `node:test` test that publishes a synthetic stream, so it
 needs no media of your own, and it passes when no video frames are missing.
-`examples/dropping_infra.sh` is the same pipeline with 9 of every 45 video
-frames dropped, which fails the test.
+`examples/dropping_infra.sh` is the same pipeline with a fifth of the video
+frames dropped, in freezes of uneven length, which fails the test.
 
 [`examples/desync.ts`](examples/desync.ts) tests the audio and video sync the
 same way. `examples/buggy_infra.sh` is the same pipeline with the audio
