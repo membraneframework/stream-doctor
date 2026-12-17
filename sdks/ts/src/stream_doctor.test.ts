@@ -16,14 +16,19 @@ let requests: { method?: string; path?: string; body: unknown }[] = [];
 const desync = {
   status: "measured",
   video_frame_duration_ms: 33,
-  audio_ahead_ms: { min: -14, median: -12, max: -10, avg: -12, std_dev: 1.6 },
-  recent_samples_ms: [-12, -10],
+  audio_ahead_ms: { min: -14, median: -12, max: -10, avg: -12, std_dev: 1.6, recent: [-12, -10] },
 };
 
 const availabilityLatency = {
   status: "measured",
-  latency_ms: { min: 2_380, median: 2_400, max: 2_400, avg: 2_390, std_dev: 10 },
-  recent_samples_ms: [2_400, 2_380],
+  latency_ms: {
+    min: 2_380,
+    median: 2_400,
+    max: 2_400,
+    avg: 2_390,
+    std_dev: 10,
+    recent: [2_400, 2_380],
+  },
 };
 
 const frameSequence = {
@@ -31,24 +36,24 @@ const frameSequence = {
   method: "markers",
   video: {
     reordered: {
-      total_frame_count: 1,
+      total_count: 1,
       max_depth: 2,
       events: [{ frames: [13, 11, 12, 14], depth: 2 }],
     },
     missing: {
-      total_frame_count: 8,
+      total_count: 8,
       max_in_a_row: 7,
       events: [
         { frame: 3, count: 7 },
         { frame: 20, count: 1 },
       ],
     },
-    duplicated: { total_frame_count: 2, max_repeated: 2, events: [{ frame: 5, count: 2 }] },
+    duplicated: { total_count: 2, max_repeated: 2, events: [{ frame: 5, count: 2 }] },
   },
   audio: {
-    reordered: { total_frame_count: 0, max_depth: 0, events: [] },
-    missing: { total_frame_count: 1, max_in_a_row: 1, events: [{ frame: 12, count: 1 }] },
-    duplicated: { total_frame_count: 0, max_repeated: 0, events: [] },
+    reordered: { total_count: 0, max_depth: 0, events: [] },
+    missing: { total_count: 1, max_in_a_row: 1, events: [{ frame: 12, count: 1 }] },
+    duplicated: { total_count: 0, max_repeated: 0, events: [] },
   },
 };
 

@@ -35,14 +35,14 @@ defmodule StreamDoctor.CollectorTest do
              frame_sequence: %{
                status: :measured,
                video: %{
-                 reordered: %{total_frame_count: 0},
-                 missing: %{total_frame_count: 0},
-                 duplicated: %{total_frame_count: 0}
+                 reordered: %{total_count: 0},
+                 missing: %{total_count: 0},
+                 duplicated: %{total_count: 0}
                },
                audio: %{
-                 reordered: %{total_frame_count: 0},
-                 missing: %{total_frame_count: 0},
-                 duplicated: %{total_frame_count: 0}
+                 reordered: %{total_count: 0},
+                 missing: %{total_count: 0},
+                 duplicated: %{total_count: 0}
                }
              },
              availability_latency: %{status: :measured, latency_ms: %{median: 420}}

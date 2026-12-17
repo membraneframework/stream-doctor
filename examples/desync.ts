@@ -31,7 +31,7 @@ try {
     await sleep(SAMPLE_INTERVAL_MS);
     const desync = (await viewer.metrics()).desync;
     aheadMs = desync?.audio_ahead_ms ?? null;
-    const latest = desync?.recent_samples_ms.at(-1);
+    const latest = aheadMs?.recent.at(-1);
     console.log(
       latest === undefined
         ? "Audio ahead of video: not measured yet"
