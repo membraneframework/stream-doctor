@@ -1,7 +1,6 @@
 import init, { barTopRow, decodeRgbaBar } from "../wasm/stream_doctor_native_wasm.js";
 
 export type * from "./types.ts";
-export { Viewer } from "./client.ts";
 
 let wasmReady: Promise<unknown> | undefined;
 
@@ -23,6 +22,11 @@ function canvasFor(
   return { canvas: newCanvas, ctx };
 }
 
+/**
+ * Calls `onFrameDecoded` with the frame number and the display time (Unix epoch milliseconds) of
+ * every marked frame `video` shows, until the returned function is called. Pass the arguments on to
+ * `Viewer.browserFrame` of the Node SDK, e.g. through Playwright's `page.exposeFunction`.
+ */
 export function watch(
   video: HTMLVideoElement,
   onFrameDecoded: (frameNumber: number, atMs: number) => void | Promise<void>
@@ -87,7 +91,10 @@ export function watch(
       return;
     }
     if (frameNumber !== null) {
-      report(frameNumber, Math.round(metadata.expectedDisplayTime + performance.timeOrigin));
+      report(
+        frameNumber,
+        Math.round(metadata.expectedDisplayTime - performance.now() + Date.now())
+      );
     }
     stopHandle = video.requestVideoFrameCallback(onFrame);
   };

@@ -258,6 +258,12 @@ of the video frames, it fails.
 way. It fails against `examples/buggy_infra.sh`, which delays the audio by
 500 ms.
 
+[`examples/browser_latency.ts`](examples/browser_latency.ts) measures how
+long frames take from the streamer to being shown in a browser. It plays the
+stream in Google Chrome through Playwright (`npm i playwright`), and `watch`
+from `stream-doctor/browser` reports every frame the page shows to the
+script, which passes it on to the viewer.
+
 ## Running in CI
 
 The daemon binary arrives with the npm package, so a job only has to bring
