@@ -5,7 +5,7 @@ defmodule StreamDoctor.OptionsParser.InputTest do
 
   describe "parse/1" do
     test "a file is named explicitly" do
-      assert {:ok, {:file, "test.mp4"}} = Input.parse(%{"file" => "test.mp4"})
+      assert {:ok, {:file, "test.mp4", :markers}} = Input.parse(%{"file" => "test.mp4"})
     end
 
     test "an empty synthetic config fills in defaults" do
@@ -92,6 +92,30 @@ defmodule StreamDoctor.OptionsParser.InputTest do
       assert message =~ "synthetic.video.frame_rate is not a known setting"
     end
 
+    test "either method is accepted for a file" do
+      for name <- ["markers", "fingerprint"], method = String.to_existing_atom(name) do
+        assert {:ok, {:file, _path, ^method}} =
+                 Input.parse(%{"file" => "test.mp4", "method" => name})
+      end
+    end
+
+    test "a synthetic input is rejected with fingerprint" do
+      assert {:error, message} = Input.parse(%{"synthetic" => %{}, "method" => "fingerprint"})
+
+      assert message =~ "method fingerprint takes a file"
+    end
+
+    test "an unknown method is rejected" do
+      assert {:error, message} = Input.parse(%{"file" => "test.mp4", "method" => "guess"})
+
+      assert message =~ "invalid value for :method option"
+    end
+
+    test "naming neither file nor synthetic is still rejected beside a method" do
+      assert {:error, "input must name either file or synthetic" <> _} =
+               Input.parse(%{"method" => "fingerprint"})
+    end
+
     test "file and synthetic together are rejected rather than one of them ignored" do
       assert {:error, message} = Input.parse(%{"synthetic" => %{}, "file" => "clip.mp4"})
 
@@ -155,14 +179,24 @@ defmodule StreamDoctor.OptionsParser.InputTest do
   end
 
   describe "summary/1" do
-    test "a file reports its path" do
-      assert %{file: "test.mp4"} == Input.summary({:file, "test.mp4"})
+    test "a file reports its path and method" do
+      assert %{file: "test.mp4", method: :markers} == Input.summary({:file, "test.mp4", :markers})
+    end
+
+    test "the method is reported as JSON" do
+      {:ok, parsed} = Input.parse(%{"file" => "test.mp4", "method" => "fingerprint"})
+
+      assert %{"file" => "test.mp4", "method" => "fingerprint"} ==
+               parsed |> Input.summary() |> JSON.encode!() |> JSON.decode!()
     end
 
     test "a synthetic input reports its effective settings as JSON" do
       {:ok, parsed} = Input.parse(%{"synthetic" => %{"video" => %{"fps" => 25}}})
 
-      assert %{"synthetic" => %{"video" => %{"fps" => [25, 1], "width" => 640}}} =
+      assert %{
+               "synthetic" => %{"video" => %{"fps" => [25, 1], "width" => 640}},
+               "method" => "markers"
+             } =
                parsed |> Input.summary() |> JSON.encode!() |> JSON.decode!()
     end
 

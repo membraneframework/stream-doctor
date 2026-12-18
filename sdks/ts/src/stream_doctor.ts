@@ -80,9 +80,13 @@ export interface ResolvedSyntheticInput {
   duration: number | null;
 }
 
+/** How the streamer identifies its frames: markers drawn into the stream, or a fingerprint of each video frame and of the audio. */
+export type Method = "markers" | "fingerprint";
+
 /** What a streamer should send: a file the daemon reads, or an input it generates. */
 export type StreamerInput =
-  { file: string; synthetic?: never } | { file?: never; synthetic: SyntheticInput };
+  | { file: string; method?: Method; synthetic?: never }
+  | { file?: never; method?: "markers"; synthetic: SyntheticInput };
 
 export type MetricStatus = "waiting" | "measured";
 
@@ -107,7 +111,7 @@ export interface RtmpPublish {
 
 /** State of the streamer, as reported by the daemon. */
 export interface StreamerStatus {
-  input: { file: string } | { synthetic: ResolvedSyntheticInput };
+  input: ({ file: string } | { synthetic: ResolvedSyntheticInput }) & { method: Method };
   rtmp_url: string;
   status: Status;
   error: string | null;
@@ -118,6 +122,7 @@ export interface StreamerStatus {
 /** How far audio runs ahead of video, as a viewer measures it; negative when it lags. */
 export interface Desync {
   status: MetricStatus;
+  method: Method;
   video_frame_duration_ms: number | null;
   audio_ahead_ms: Distribution | null;
 }
@@ -162,7 +167,7 @@ export interface FrameFaults {
 
 export interface FrameSequence {
   status: MetricStatus;
-  method: "markers";
+  method: Method;
   video: FrameFaults;
   audio: FrameFaults;
 }
@@ -170,6 +175,7 @@ export interface FrameSequence {
 /** How long a frame takes to become downloadable. */
 export interface AvailabilityLatency {
   status: StreamerDependentMetricStatus;
+  method: Method;
   latency_ms: Distribution | null;
 }
 

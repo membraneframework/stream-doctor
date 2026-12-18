@@ -30,7 +30,8 @@ defmodule StreamDoctor.Metric.Desync do
       video_offset: nil,
       audio: nil,
       aheads: Distribution.new(),
-      samples: []
+      samples: [],
+      method: :markers
     }
   end
 
@@ -88,6 +89,11 @@ defmodule StreamDoctor.Metric.Desync do
   end
 
   @impl true
+  def record({:streamer_method, method, _references}, state) do
+    %{state | method: method}
+  end
+
+  @impl true
   def record(_event, state) do
     state
   end
@@ -96,6 +102,7 @@ defmodule StreamDoctor.Metric.Desync do
   def report(state) do
     %{
       status: if(state.samples == [], do: :waiting, else: :measured),
+      method: state.method,
       video_frame_duration_ms: to_ms(state.frame_duration),
       audio_ahead_ms: Distribution.summary_with_recent(state.aheads, Enum.reverse(state.samples))
     }

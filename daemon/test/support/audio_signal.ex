@@ -5,6 +5,7 @@ defmodule StreamDoctor.AudioSignal do
 
   @rate 48_000
   @chunk_bytes 2048
+  @chunk_samples div(@chunk_bytes, 2)
 
   def generate(seconds) do
     :rand.seed(:exsss, {11, 22, 33})
@@ -25,6 +26,12 @@ defmodule StreamDoctor.AudioSignal do
     end
 
     references
+  end
+
+  def observed(signal, offset \\ 0) do
+    for {chunk, index} <- Enum.with_index(chunks(signal)) do
+      {chunk, offset + div(index * @chunk_samples * Membrane.Time.second(), @rate)}
+    end
   end
 
   def chunks(<<chunk::binary-size(@chunk_bytes), rest::binary>>), do: [chunk | chunks(rest)]

@@ -56,6 +56,13 @@ defmodule StreamDoctor.MetricTest do
              } = desync(av_events(130))
     end
 
+    test "the report shows markers as the method until told otherwise" do
+      assert %{method: :markers} = desync(av_events(1))
+
+      assert %{method: :fingerprint} =
+               desync([{:streamer_method, :fingerprint, nil} | av_events(1)])
+    end
+
     test "a frame duration that isn't whole milliseconds doesn't ramp" do
       # 30 fps for 10 minutes, across the video counter's wrap at 16384
       assert ahead(av_events(600, 0, 0, 30)) == 0
@@ -101,6 +108,13 @@ defmodule StreamDoctor.MetricTest do
                missing: %{total_count: 0, max_in_a_row: 0, events: []},
                duplicated: %{total_count: 0, max_repeated: 0, events: []}
              } = video_order(frames(0..99))
+    end
+
+    test "the report shows markers as the method until told otherwise" do
+      assert %{method: :markers} = report(frames(0..2))
+
+      assert %{method: :fingerprint} =
+               report([{:streamer_method, :fingerprint, nil} | frames(0..2)])
     end
 
     test "a swapped pair counts once" do
@@ -548,6 +562,7 @@ defmodule StreamDoctor.MetricTest do
 
       measured = %{
         status: :measured,
+        method: :markers,
         latency_ms: %{min: 500, median: 500, max: 500, avg: 500.0, std_dev: 0.0, recent: [500]}
       }
 
@@ -580,11 +595,19 @@ defmodule StreamDoctor.MetricTest do
       assert %{latency_ms: %{recent: [500]}} = latency(events)
     end
 
+    test "the report shows markers as the method until told otherwise" do
+      assert %{method: :markers} = latency(frame(60, 37, 2500))
+
+      assert %{method: :fingerprint} =
+               latency([{:streamer_method, :fingerprint, nil} | frame(60, 37, 2500)])
+    end
+
     test "a segment that was only listed or only decoded yields no sample" do
       events = [{:segment_available, 36, 3000} | frame(60, 37, 2500)]
 
       assert latency(events) == %{
                status: :waiting,
+               method: :markers,
                latency_ms: nil
              }
     end
