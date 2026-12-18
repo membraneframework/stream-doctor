@@ -7,6 +7,7 @@ defmodule StreamDoctor.MixProject do
       version: "0.2.0-alpha.2",
       elixir: "~> 1.19",
       start_permanent: Mix.env() == :prod,
+      elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps(),
       releases: releases(),
       dialyzer: [flags: [:error_handling]]
@@ -19,6 +20,9 @@ defmodule StreamDoctor.MixProject do
       mod: {StreamDoctor.Application, []}
     ]
   end
+
+  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(_env), do: ["lib"]
 
   @burrito_targets [
     macos_arm: [os: :darwin, cpu: :aarch64],

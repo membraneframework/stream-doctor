@@ -842,4 +842,180 @@ mod tests {
         let observed = Matcher::default().observe(&references, &[0; 10], 0);
         assert_eq!(observed, Err(wrong_length));
     }
+
+    mod audio {
+        use super::*;
+
+        fn descriptor(index: u64) -> Vec<u8> {
+            picture(index)[..64].to_vec()
+        }
+
+        fn audio_references(descriptors: &[Vec<u8>]) -> References {
+            let mut references = References::with_profile(Profile::audio(64));
+            for (index, descriptor) in descriptors.iter().enumerate() {
+                references.insert(index as u64, descriptor).unwrap();
+            }
+            references
+        }
+
+        fn decode_audio(references: &References, viewer: &[Vec<u8>]) -> Vec<(u64, i64)> {
+            let mut matcher = Matcher::default();
+            let mut decided = observe_all(&mut matcher, references, 0, viewer.iter().cloned());
+            decided.extend(matcher.finish(references));
+            decided
+        }
+
+        fn distinct(indices: impl Iterator<Item = u64>) -> Vec<Vec<u8>> {
+            indices.map(descriptor).collect()
+        }
+
+        #[test]
+        fn flat_references_never_start() {
+            let flat = vec![vec![128; 64]; 200];
+            assert_eq!(decode_audio(&audio_references(&flat), &flat), vec![]);
+        }
+
+        #[test]
+        fn descriptor_is_available_only_inside_the_ring() {
+            let references = audio_references(&distinct(0..10));
+            assert_eq!(references.descriptor(3), Some(&descriptor(3)[..]));
+            assert_eq!(references.descriptor(10), None);
+        }
+
+        fn unrelated(count: u64) -> Vec<Vec<u8>> {
+            distinct(50_000..50_000 + count)
+        }
+
+        fn indices(decided: Vec<(u64, i64)>) -> Vec<u64> {
+            decided.into_iter().map(|(index, _)| index).collect()
+        }
+
+        #[test]
+        fn a_repeat_with_references_far_ahead_is_followed() {
+            let references = audio_references(&distinct(0..700));
+            let viewer: Vec<Vec<u8>> = distinct(0..300)
+                .into_iter()
+                .chain(unrelated(11))
+                .chain(distinct(295..500))
+                .collect();
+            let decided = indices(decode_audio(&references, &viewer));
+            assert_eq!(decided.len(), viewer.len());
+            let tail = viewer.len() - 100;
+            assert_eq!(decided[tail..], (400..500).collect::<Vec<_>>()[..]);
+        }
+
+        #[test]
+        fn junk_before_the_content_with_references_far_ahead_is_recovered() {
+            let references = audio_references(&distinct(0..700));
+            let viewer: Vec<Vec<u8>> = unrelated(5).into_iter().chain(distinct(100..400)).collect();
+            let decided = indices(decode_audio(&references, &viewer));
+            assert_eq!(decided.len(), viewer.len());
+            let tail = viewer.len() - 100;
+            assert_eq!(decided[tail..], (300..400).collect::<Vec<_>>()[..]);
+        }
+
+        #[test]
+        fn content_followed_by_unrelated_frames_stops_getting_pairs() {
+            let references = audio_references(&distinct(0..700));
+            let viewer: Vec<Vec<u8>> = distinct(0..200).into_iter().chain(unrelated(300)).collect();
+            let decided = decode_audio(&references, &viewer);
+            assert!(decided.iter().all(|&(_, tag)| tag < 200));
+            assert_eq!(decided.len(), 200);
+        }
+
+        #[test]
+        fn a_single_candidate_offset_never_starts() {
+            let references = audio_references(&distinct(0..30));
+            assert_eq!(decode_audio(&references, &distinct(0..30)), vec![]);
+        }
+
+        #[test]
+        fn provisional_pairs_come_long_before_the_decisions() {
+            let references = audio_references(&distinct(0..300));
+            let mut matcher = Matcher::default();
+            let decided = observe_all(&mut matcher, &references, 0, distinct(100..140));
+            assert_eq!(decided, vec![]);
+            assert_eq!(matcher.provisional(8), Some((131, 31)));
+            assert_eq!(matcher.provisional(40), None);
+        }
+
+        fn flat_between_distinct(first_flat: Vec<u8>, second_flat: Vec<u8>) -> Vec<Vec<u8>> {
+            distinct(0..50)
+                .into_iter()
+                .chain(vec![first_flat; 30])
+                .chain(distinct(100..150))
+                .chain(vec![second_flat; 30])
+                .collect()
+        }
+
+        #[test]
+        fn a_flat_block_does_not_start_when_another_flat_stretch_exists() {
+            let mut slightly_off = vec![128; 64];
+            slightly_off[0] = 129;
+            let references = audio_references(&flat_between_distinct(vec![128; 64], slightly_off));
+            assert_eq!(decode_audio(&references, &vec![vec![128; 64]; 30]), vec![]);
+        }
+
+        #[test]
+        fn a_flat_block_does_not_resync_onto_a_pause() {
+            let mut slightly_off = vec![128; 64];
+            slightly_off[0] = 129;
+            let stream: Vec<Vec<u8>> = distinct(200..400)
+                .into_iter()
+                .chain(flat_between_distinct(vec![128; 64], slightly_off))
+                .collect();
+            let references = audio_references(&stream);
+            let viewer: Vec<Vec<u8>> = distinct(200..300)
+                .into_iter()
+                .chain(vec![vec![128; 64]; 60])
+                .collect();
+            let indices = indices(decode_audio(&references, &viewer));
+            assert!(indices[100..].iter().all(|&index| index < 200));
+        }
+
+        #[test]
+        fn a_stall_in_the_first_block_leaves_earlier_frames_without_a_pair() {
+            let references = audio_references(&distinct(0..300));
+            let viewer: Vec<Vec<u8>> = distinct(100..116)
+                .into_iter()
+                .chain(distinct(115..250))
+                .collect();
+            let indices = indices(decode_audio(&references, &viewer));
+            assert!(indices.windows(2).all(|pair| pair[1] == pair[0] + 1));
+            assert_eq!(indices.last(), Some(&249));
+        }
+
+        fn mid_range(index: u64) -> Vec<u8> {
+            descriptor(index)
+                .into_iter()
+                .map(|byte| 32 + byte % 192)
+                .collect()
+        }
+
+        fn off_by(descriptor: Vec<u8>, step: u8) -> Vec<u8> {
+            descriptor
+                .into_iter()
+                .enumerate()
+                .map(|(i, byte)| if i % 2 == 0 { byte + step } else { byte - step })
+                .collect()
+        }
+
+        #[test]
+        fn a_jump_back_is_followed_while_the_old_place_still_half_matches() {
+            let references = audio_references(&(0..700).map(mid_range).collect::<Vec<_>>());
+            let viewer: Vec<Vec<u8>> = (0..300)
+                .map(|index| off_by(mid_range(index), 11))
+                .chain((0..300).map(|n| {
+                    if n % 10 == 5 {
+                        off_by(mid_range(300 + n), 21)
+                    } else {
+                        off_by(mid_range(100 + n), 11)
+                    }
+                }))
+                .collect();
+            let decided = indices(decode_audio(&references, &viewer));
+            let tail = viewer.len() - 100;
+            assert_eq!(decided[tail..], (300..400).collect::<Vec<_>>()[..]);
+        }
+    }
 }
