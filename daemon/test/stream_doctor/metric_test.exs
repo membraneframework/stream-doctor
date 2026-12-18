@@ -517,6 +517,50 @@ defmodule StreamDoctor.MetricTest do
     end
   end
 
+  describe "BrowserLatency" do
+    # Send times as the daemon stamps them: System.monotonic_time/1 is negative in practice
+    @sent_at -576_460_751_000
+
+    defp browser_latency(events) do
+      Metric.BrowserLatency.report(run(Metric.BrowserLatency, [], events))
+    end
+
+    defp measured(ms) do
+      %{
+        status: :measured,
+        latency_ms: %{min: ms, median: ms, max: ms, avg: ms * 1.0, std_dev: 0.0},
+        recent_samples_ms: [ms]
+      }
+    end
+
+    test "a frame is measured from when it was sent to when the browser showed it" do
+      events = [
+        {:video_frame_sent, 1, @sent_at},
+        {:browser_frame_shown, 1, @sent_at + 1717}
+      ]
+
+      assert browser_latency(events) == measured(1717)
+    end
+
+    test "a sent frame the browser has not shown yields no sample" do
+      assert browser_latency([{:video_frame_sent, 1, @sent_at}]) == %{
+               status: :waiting,
+               latency_ms: nil,
+               recent_samples_ms: []
+             }
+    end
+
+    test "a frame shown again is measured only the first time" do
+      events = [
+        {:video_frame_sent, 1, @sent_at},
+        {:browser_frame_shown, 1, @sent_at + 1717},
+        {:browser_frame_shown, 1, @sent_at + 1750}
+      ]
+
+      assert browser_latency(events) == measured(1717)
+    end
+  end
+
   describe "AvailabilityLatency" do
     defp latency(events) do
       Metric.AvailabilityLatency.report(run(Metric.AvailabilityLatency, [], events))
