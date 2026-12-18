@@ -12,14 +12,14 @@ defmodule StreamDoctor.Server do
   alias StreamDoctor.OptionsParser.Input
   alias StreamDoctor.Restarter
 
-  @metric_specs [
-    {Metric.Desync, []},
-    {Metric.TimeToFirstFrame, []},
-    {Metric.FrameSequence, []},
-    {Metric.AvailabilityLatency, []},
-    {Metric.PlaylistRequests, []},
-    {Metric.PlaylistAge, []},
-    {Metric.Content, []}
+  @metrics [
+    Metric.Desync,
+    Metric.TimeToFirstFrame,
+    Metric.FrameSequence,
+    Metric.AvailabilityLatency,
+    Metric.PlaylistRequests,
+    Metric.PlaylistAge,
+    Metric.Content
   ]
 
   def start_link(opts \\ []) do
@@ -42,9 +42,9 @@ defmodule StreamDoctor.Server do
     GenServer.call(__MODULE__, :streamer)
   end
 
-  @spec start_viewer(String.t()) :: {:ok, map()}
-  def start_viewer(hls_url) do
-    GenServer.call(__MODULE__, {:start_viewer, hls_url})
+  @spec start_viewer(String.t(), external_streamer: boolean()) :: {:ok, map()}
+  def start_viewer(hls_url, opts \\ []) do
+    GenServer.call(__MODULE__, {:start_viewer, hls_url, opts})
   end
 
   @spec stop_viewer(String.t()) :: {:ok, map()} | {:error, :not_found}
@@ -124,9 +124,11 @@ defmodule StreamDoctor.Server do
   end
 
   @impl true
-  def handle_call({:start_viewer, hls_url}, _from, state) do
+  def handle_call({:start_viewer, hls_url, opts}, _from, state) do
     id = "viewer-#{state.next_id}"
-    {:ok, collector} = start_child({Collector, @metric_specs})
+    external_streamer = Keyword.get(opts, :external_streamer, false)
+    metric_specs = Enum.map(@metrics, &{&1, external_streamer: external_streamer})
+    {:ok, collector} = start_child({Collector, metric_specs})
     {:ok, watcher} = start_child({Watcher, url: hls_url, notify: {self(), id}})
 
     if state.streamer != nil do
