@@ -230,6 +230,16 @@ test("addViewer creates a viewer whose metrics and stop go through the API", asy
   await assert.rejects(viewer.status(), /HTTP 404/);
 });
 
+test("addViewer tells the daemon when the stream is published by someone else", async () => {
+  const s = await session({ daemonUrl: url });
+  requests = [];
+  await s.addViewer("http://cdn/index.m3u8", { externalStreamer: true });
+  assert.deepEqual(requests[0].body, {
+    hls_url: "http://cdn/index.m3u8",
+    external_streamer: true,
+  });
+});
+
 test("a viewer reports what the playlist declares about the stream", async () => {
   const s = await session({ daemonUrl: url });
   const viewer = await s.addViewer("http://cdn/index.m3u8");

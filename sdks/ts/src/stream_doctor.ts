@@ -82,9 +82,17 @@ class Session {
     return new Streamer(this.daemonUrl, ready);
   }
 
-  /** Starts a viewer collecting metrics from the HLS playlist at `hlsUrl`. */
-  async addViewer(hlsUrl: string): Promise<Viewer> {
-    const { id } = await api<ViewerStatus>("POST", "/viewers", { hls_url: hlsUrl }, this.daemonUrl);
+  /** Starts a viewer collecting metrics from the HLS playlist at `hlsUrl`. Pass `externalStreamer` when the stream is not published by this session. */
+  async addViewer(
+    hlsUrl: string,
+    { externalStreamer = false }: { externalStreamer?: boolean } = {}
+  ): Promise<Viewer> {
+    const { id } = await api<ViewerStatus>(
+      "POST",
+      "/viewers",
+      { hls_url: hlsUrl, external_streamer: externalStreamer },
+      this.daemonUrl
+    );
     return new Viewer(this.daemonUrl, id);
   }
 
