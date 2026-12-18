@@ -25,4 +25,11 @@ defmodule StreamDoctor.Native do
   def video_matcher_new(_references), do: :erlang.nif_error(:nif_not_loaded)
   def video_matcher_observe(_matcher, _thumbnail, _tag), do: :erlang.nif_error(:nif_not_loaded)
   def video_matcher_finish(_matcher), do: :erlang.nif_error(:nif_not_loaded)
+
+  def audio_references_new, do: :erlang.nif_error(:nif_not_loaded)
+  def audio_describer_new, do: :erlang.nif_error(:nif_not_loaded)
+  def audio_describer_push(_describer, _pcm, _pts), do: :erlang.nif_error(:nif_not_loaded)
+  def audio_matcher_new(_references), do: :erlang.nif_error(:nif_not_loaded)
+  def audio_matcher_observe(_matcher, _pcm, _pts), do: :erlang.nif_error(:nif_not_loaded)
+  def audio_matcher_finish(_matcher), do: :erlang.nif_error(:nif_not_loaded)
 end

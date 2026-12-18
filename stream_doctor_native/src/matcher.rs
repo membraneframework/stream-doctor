@@ -21,6 +21,9 @@ const JUMP_FACTOR: f64 = 4.0;
 const REPEAT_PENALTY: f64 = 4.0;
 const DROP_PENALTY: f64 = 0.25;
 const PER_MORE_DROPPED_PENALTY: f64 = 0.0625;
+const LOST_COST_AUDIO: f64 = 400.0;
+const START_CONTRAST_AUDIO: f64 = 2.0;
+const MIN_SCALE_AUDIO: f64 = 40.0;
 const MIN_SCALE_THUMBNAIL: f64 = 1e-6;
 const BACKWARD_PENALTY: f64 = 1e6;
 const NORMAL_MEAN: f32 = 128.0;
@@ -62,6 +65,20 @@ impl Profile {
         refill_minima_when_lost: true,
         drop_when_lost: false,
     };
+
+    #[must_use]
+    pub(crate) const fn audio(len: usize) -> Self {
+        Self {
+            len,
+            normalise: false,
+            min_scale: MIN_SCALE_AUDIO,
+            lost_cost: LOST_COST_AUDIO,
+            start_contrast: Some(START_CONTRAST_AUDIO),
+            forget_before_last_break: true,
+            refill_minima_when_lost: false,
+            drop_when_lost: true,
+        }
+    }
 
     fn admits(&self, best: f64, second: f64) -> bool {
         self.start_contrast
@@ -131,6 +148,12 @@ impl Matcher {
             }
             None => self.start(references),
         })
+    }
+
+    /// The pair for the frame `lag` steps before the newest, read off the current best path.
+    #[must_use]
+    pub fn provisional(&self, lag: usize) -> Option<(u64, i64)> {
+        self.tracker.as_ref()?.provisional(lag)
     }
 
     /// Decisions for the viewer frames still waiting, in viewer order. Call once at the end.
@@ -257,6 +280,15 @@ impl References {
             end: 0,
             profile,
         }
+    }
+
+    #[must_use]
+    pub(crate) const fn profile(&self) -> Profile {
+        self.profile
+    }
+
+    pub(crate) fn descriptor(&self, index: u64) -> Option<&[u8]> {
+        self.contains(index).then(|| self.get(index))
     }
 
     /// A descriptor the sender sent. Indices are consecutive, starting at 0.
@@ -436,6 +468,18 @@ impl Tracker {
             state = step.back[usize::from(state)];
         }
         self.steps.drain(..first);
+    }
+
+    fn provisional(&self, lag: usize) -> Option<(u64, i64)> {
+        let (_, delta) = self.previous.as_ref()?;
+        let step = self.steps.get(self.steps.len().checked_sub(lag + 1)?)?;
+        let state = self
+            .steps
+            .iter()
+            .rev()
+            .take(lag)
+            .fold(argmin(delta), |state, step| step.back[usize::from(state)]);
+        Some((u64::try_from(step.base + i64::from(state)).ok()?, step.tag))
     }
 
     fn drain(&mut self, keep: usize) -> Vec<(u64, i64)> {
