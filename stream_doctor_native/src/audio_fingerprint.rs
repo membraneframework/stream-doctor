@@ -510,3 +510,474 @@ fn rounded(x: f64) -> i64 {
 fn quantised(v: f32) -> u8 {
     v.clamp(0.0, 255.0).round() as u8
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bands_are_contiguous_and_cover_the_range() {
+        let bands = band_bins(BANDS, LOW_HZ, HIGH_HZ, FFT_SIZE);
+
+        assert_eq!(bands.len(), BANDS);
+        assert_eq!(bands[0].start, 6);
+        assert_eq!(bands[BANDS - 1].end, 85);
+        assert!(bands.iter().all(|band| !band.is_empty()));
+        assert!(bands.windows(2).all(|pair| pair[0].end == pair[1].start));
+    }
+
+    #[test]
+    fn bands_stay_non_empty_when_bins_are_scarce() {
+        let bands = band_bins(8, 300.0, 400.0, 256);
+
+        assert!(bands.iter().all(|band| !band.is_empty()));
+        assert!(bands.windows(2).all(|pair| pair[0].end == pair[1].start));
+    }
+
+    const RATE: usize = SAMPLE_RATE as usize;
+    const SYMBOL: u64 = SYMBOL_SAMPLES as u64;
+    const SETTLE_SAMPLES: f64 = RATE as f64;
+    const MEDIAN_TOLERANCE: f64 = 24.0;
+    const TOLERANCE: f64 = 240.0;
+    const TOLERANT_SHARE: f64 = 0.99;
+    const HARD_LIMIT: f64 = 480.0;
+
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+
+        #[allow(clippy::cast_precision_loss)]
+        fn unit(&mut self) -> f32 {
+            (self.next() >> 40) as f32 / (1u64 << 23) as f32 - 1.0
+        }
+
+        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+        fn between(&mut self, low: usize, high: usize) -> usize {
+            low + ((self.unit() + 1.0) / 2.0 * (high - low) as f32) as usize
+        }
+    }
+
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    fn syllabic_noise(samples: usize, seed: u64) -> Vec<i16> {
+        let mut rng = Rng(seed);
+        let mut out: Vec<f32> = Vec::with_capacity(samples + 20_000);
+        while out.len() < samples {
+            if rng.unit() > 0.8 {
+                out.resize(out.len() + rng.between(4800, 19_200), 0.0);
+            }
+            let len = rng.between(2880, 12_000);
+            let amplitude = 0.05 + 0.25 * (rng.unit() + 1.0) / 2.0;
+            let pole = 0.9 * rng.unit();
+            let tones: Vec<f32> = (0..3)
+                .map(|_| rng.between(300, 3500) as f32 * 2.0 * std::f32::consts::PI / RATE as f32)
+                .collect();
+            let tonal = rng.unit() > 0.0;
+            let mut state = 0.0;
+            for i in 0..len {
+                let noise = rng.unit();
+                let value = if tonal {
+                    let sines: f32 = tones.iter().map(|w| (w * i as f32).sin()).sum();
+                    sines / 3.0 + 0.3 * noise
+                } else {
+                    state = noise * (1.0 - pole * pole).sqrt() + pole * state;
+                    state
+                };
+                let edge = (i.min(len - i) as f32 / 480.0).min(1.0);
+                out.push(value * amplitude * edge);
+            }
+        }
+        out.truncate(samples);
+        out.iter().map(|v| (v * 20_000.0) as i16).collect()
+    }
+
+    fn noise(len: usize, std: f32, rng: &mut Rng) -> Vec<f32> {
+        (0..len).map(|_| rng.unit() * std * 3f32.sqrt()).collect()
+    }
+
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    fn heard(sender: &[i16], delay: usize) -> Vec<i16> {
+        let rms = (sender.iter().map(|&s| f32::from(s).powi(2)).sum::<f32>() / sender.len() as f32)
+            .sqrt();
+        let std = 0.5 * rms * 10f32.powf(-45.0 / 20.0);
+        let mut rng = Rng(0x1234_5678_9abc_def1);
+        let mut out: Vec<f32> = noise(delay, std, &mut rng);
+        out.extend(sender.iter().map(|&s| f32::from(s) * 0.5));
+        let hiss = noise(out.len(), std, &mut rng);
+        out.iter().zip(hiss).map(|(s, n)| (s + n) as i16).collect()
+    }
+
+    fn describe(sender: &[i16]) -> References {
+        let mut describer = Describer::default();
+        let mut references = references();
+        for (k, descriptor) in sender.chunks(1024).flat_map(|c| describer.push(c, None)) {
+            references.insert(k, &descriptor).unwrap();
+        }
+        references
+    }
+
+    fn listen(references: &References, viewer: &[i16]) -> Vec<Numbered> {
+        let mut listener = Listener::default();
+        let mut out: Vec<Numbered> = viewer
+            .chunks(1024)
+            .flat_map(|c| listener.push(references, c, None).unwrap())
+            .collect();
+        out.extend(listener.finish(references));
+        out
+    }
+
+    fn run(sender: &[i16], viewer: &[i16]) -> Vec<Numbered> {
+        listen(&describe(sender), viewer)
+    }
+
+    fn errors(found: &[Numbered], expected: impl Fn(u64) -> Option<f64>) -> Vec<f64> {
+        found
+            .iter()
+            .filter_map(|n| expected(n.symbol).map(|e| n.position - e))
+            .collect()
+    }
+
+    fn median(values: &[f64]) -> f64 {
+        let mut sorted = values.to_vec();
+        sorted.sort_by(f64::total_cmp);
+        sorted[sorted.len() / 2]
+    }
+
+    fn max_abs(values: &[f64]) -> f64 {
+        values.iter().fold(0.0, |m, v| m.max(v.abs()))
+    }
+
+    fn within(values: &[f64], tolerance: f64) -> f64 {
+        values.iter().filter(|v| v.abs() <= tolerance).count() as f64 / values.len() as f64
+    }
+
+    fn assert_positions(found: &[Numbered], expected: impl Fn(u64) -> Option<f64>) {
+        let settled: Vec<Numbered> = found
+            .iter()
+            .copied()
+            .filter(|n| n.position >= SETTLE_SAMPLES)
+            .collect();
+        let err = errors(&settled, expected);
+        assert!(median(&err).abs() <= MEDIAN_TOLERANCE);
+        assert!(within(&err, TOLERANCE) >= TOLERANT_SHARE);
+        assert!(max_abs(&err) <= HARD_LIMIT);
+    }
+
+    fn consecutive(found: &[Numbered]) -> bool {
+        found.windows(2).all(|w| w[1].symbol == w[0].symbol + 1)
+    }
+
+    const LONG: usize = 16 * RATE;
+    const SYMBOLS: usize = LONG / SYMBOL_SAMPLES;
+    #[test]
+    fn identity_is_numbered_and_positioned() {
+        let sender = syllabic_noise(LONG, 1);
+        let found = run(&sender, &heard(&sender, 0));
+        assert_positions(&found, |k| Some((k * SYMBOL) as f64));
+        assert!(consecutive(&found));
+        assert!(found.len() * 10 >= SYMBOLS * 9);
+        assert!(max_abs(&errors(&found, |k| Some((k * SYMBOL) as f64))) <= TOLERANCE);
+    }
+
+    fn delayed(delay: usize) {
+        let sender = syllabic_noise(LONG, 2);
+        let found = run(&sender, &heard(&sender, delay));
+        assert!(consecutive(&found));
+        assert_positions(&found, |k| Some((k * SYMBOL) as f64 + delay as f64));
+    }
+
+    #[test]
+    fn a_delay_of_7_ms_is_measured() {
+        delayed(336);
+    }
+
+    #[test]
+    fn a_delay_of_13_ms_is_measured() {
+        delayed(624);
+    }
+
+    #[test]
+    fn a_delay_of_137_ms_is_measured() {
+        delayed(6577);
+    }
+
+    #[test]
+    fn a_viewer_delayed_by_half_a_symbol_starts_numbering_early() {
+        let sender = syllabic_noise(LONG, 9);
+        let found = run(&sender, &heard(&sender, 720));
+        assert!(found.first().is_some_and(|n| n.symbol < 10));
+    }
+
+    #[test]
+    fn a_cut_gives_one_forward_jump_and_correct_positions_on_both_sides() {
+        let cut_at = 8 * RATE;
+        let cut_len = 14_880;
+        let sender = syllabic_noise(LONG, 3);
+        let mut viewer = heard(&sender, 0);
+        viewer.drain(cut_at..cut_at + cut_len);
+        let found = run(&sender, &viewer);
+        let jumps: Vec<(u64, u64)> = found
+            .windows(2)
+            .filter(|w| w[1].symbol != w[0].symbol + 1)
+            .map(|w| (w[0].symbol, w[1].symbol))
+            .collect();
+        assert_eq!(jumps.len(), 1);
+        let (before, after) = jumps[0];
+        assert!((10..=11).contains(&(after - before)));
+        assert!(before.abs_diff((cut_at / SYMBOL_SAMPLES) as u64) <= 5);
+        assert_positions(&found, |k| {
+            let start = (k * SYMBOL) as usize;
+            if start + RATE < cut_at {
+                Some(start as f64)
+            } else if start > cut_at + cut_len + RATE {
+                Some((start - cut_len) as f64)
+            } else {
+                None
+            }
+        });
+        let errs = errors(&found, |k| {
+            let start = (k * SYMBOL) as usize;
+            if start + SYMBOL_SAMPLES <= cut_at {
+                Some(start as f64)
+            } else if start >= cut_at + cut_len {
+                Some((start - cut_len) as f64)
+            } else {
+                None
+            }
+        });
+        assert!(max_abs(&errs) <= HARD_LIMIT);
+    }
+
+    #[test]
+    fn a_listener_started_mid_signal_with_references_far_ahead_locks_on_the_right_symbols() {
+        let start = 6 * RATE;
+        let sender = syllabic_noise(LONG, 8);
+        let viewer = heard(&sender, 0)[start..].to_vec();
+        let found = run(&sender, &viewer);
+        assert_positions(&found, |k| {
+            (k * SYMBOL >= start as u64).then(|| (k * SYMBOL - start as u64) as f64)
+        });
+        assert!(consecutive(&found));
+        assert!(
+            found
+                .first()
+                .is_some_and(|n| n.symbol.abs_diff((start / SYMBOL_SAMPLES) as u64) <= 40)
+        );
+        assert!(found.len() * 10 >= (SYMBOLS - start / SYMBOL_SAMPLES) * 9);
+    }
+
+    #[test]
+    fn a_repeat_is_followed_by_consecutive_correct_symbols() {
+        let at = 12 * RATE;
+        let repeat = 6720;
+        let sender = syllabic_noise(LONG, 4);
+        let mut viewer = heard(&sender, 0);
+        let again = viewer[at..at + repeat].to_vec();
+        viewer.splice(at..at, again);
+        let found = run(&sender, &viewer);
+        let later: Vec<Numbered> = found
+            .iter()
+            .copied()
+            .filter(|n| n.position > (at + repeat + 2 * RATE) as f64)
+            .collect();
+        assert!(consecutive(&later));
+        assert_positions(&later, |k| Some((k * SYMBOL + repeat as u64) as f64));
+    }
+
+    #[test]
+    fn digital_silence_is_crossed_without_jumps() {
+        let mut sender = syllabic_noise(LONG, 5);
+        sender[8 * RATE..11 * RATE].fill(0);
+        let found = run(&sender, &heard(&sender, 0));
+        let steps: Vec<i64> = found
+            .windows(2)
+            .map(|w| w[1].symbol as i64 - w[0].symbol as i64)
+            .collect();
+        assert!(steps.iter().all(|s| (0..=2).contains(s)));
+        assert_positions(&found, |k| {
+            (k * SYMBOL > (12 * RATE) as u64).then_some((k * SYMBOL) as f64)
+        });
+    }
+
+    #[test]
+    fn a_listener_given_references_of_another_kind_is_refused() {
+        let result =
+            Listener::default().push(&References::default(), &syllabic_noise(RATE, 1), None);
+        assert!(matches!(
+            result,
+            Err(DescriptorError::WrongLength {
+                got: DESCRIPTOR_LEN,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn a_silent_viewer_emits_nothing() {
+        let sender = syllabic_noise(LONG, 6);
+        let found = run(&sender, &vec![0; 8 * RATE]);
+        assert_eq!(found, Vec::new());
+    }
+
+    #[test]
+    fn audio_that_is_not_in_the_references_is_not_numbered() {
+        let references = describe(&syllabic_noise(61 * RATE, 13));
+        for seed in [99, 100, 101] {
+            let found = listen(&references, &heard(&syllabic_noise(60 * RATE, seed), 0));
+            assert_eq!(found, Vec::new(), "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn a_viewer_further_behind_than_the_references_reach_is_not_numbered() {
+        let sender = syllabic_noise(90 * RATE, 13);
+        let viewer = heard(&sender, 0);
+        let lag = 70 * RATE;
+        let mut describer = Describer::default();
+        let mut references = references();
+        let mut listener = Listener::default();
+        let mut found = Vec::new();
+        let mut heard_until = 0;
+        for (sent, chunk) in sender.chunks(1024).enumerate() {
+            for (k, descriptor) in describer.push(chunk, None) {
+                references.insert(k, &descriptor).unwrap();
+            }
+            while heard_until + 1024 <= (sent * 1024).saturating_sub(lag) {
+                let next = &viewer[heard_until..heard_until + 1024];
+                found.extend(listener.push(&references, next, None).unwrap());
+                heard_until += 1024;
+            }
+        }
+        found.extend(listener.finish(&references));
+        assert!(heard_until > 10 * RATE);
+        assert_eq!(found, Vec::new());
+    }
+
+    fn described(chunk: usize, signal: &[i16]) -> Vec<(u64, Vec<u8>)> {
+        described_from(chunk, signal, None)
+    }
+
+    fn described_from(chunk: usize, signal: &[i16], pts: Option<i64>) -> Vec<(u64, Vec<u8>)> {
+        let mut describer = Describer::default();
+        signal
+            .chunks(chunk)
+            .enumerate()
+            .flat_map(|(i, c)| describer.push(c, if i == 0 { pts } else { None }))
+            .collect()
+    }
+
+    #[test]
+    fn describer_numbers_symbols_consecutively_whatever_the_chunking() {
+        let signal = syllabic_noise(3 * RATE, 7);
+        let whole = described(5000, &signal);
+        assert!(
+            whole
+                .iter()
+                .enumerate()
+                .all(|(i, (k, d))| { *k == i as u64 && d.len() == DESCRIPTOR_LEN })
+        );
+        assert_eq!(whole.len(), 94);
+        assert_eq!(described(1024, &signal), whole);
+        assert_eq!(described(1, &signal), whole);
+    }
+
+    #[test]
+    fn a_first_pts_of_one_symbol_shifts_the_descriptors_by_one_symbol() {
+        let signal = syllabic_noise(2 * RATE, 7);
+        let mut padded = vec![0; SYMBOL_SAMPLES];
+        padded.extend(&signal);
+        let shifted = described_from(1024, &signal, Some(30_000_000));
+        assert_eq!(shifted, described(1024, &padded));
+        assert_ne!(shifted, described(1024, &signal));
+    }
+
+    #[test]
+    fn a_negative_first_pts_drops_that_many_leading_samples() {
+        let signal = syllabic_noise(2 * RATE, 7);
+        let expected = described(1024, &signal[480..]);
+        assert_eq!(described_from(1024, &signal, Some(-10_000_000)), expected);
+    }
+
+    #[test]
+    fn a_negative_start_longer_than_a_chunk_keeps_dropping_across_chunks() {
+        let signal = syllabic_noise(2 * RATE, 7);
+        let expected = described(1024, &signal[2400..]);
+        assert_eq!(described_from(1024, &signal, Some(-50_000_000)), expected);
+    }
+
+    #[test]
+    fn a_first_push_without_pts_describes_from_the_first_sample() {
+        let signal = syllabic_noise(2 * RATE, 7);
+        assert_eq!(
+            described_from(1024, &signal, None),
+            described_from(1024, &signal, Some(0))
+        );
+    }
+
+    #[test]
+    fn a_cut_of_a_fractional_number_of_symbols_is_followed_within_1_5_seconds() {
+        let cut_at = 8 * RATE;
+        let cut_len = 15_240;
+        let sender = syllabic_noise(LONG, 4);
+        let mut viewer = heard(&sender, 0);
+        viewer.drain(cut_at..cut_at + cut_len);
+        let later: Vec<Numbered> = run(&sender, &viewer)
+            .into_iter()
+            .filter(|n| n.position > (cut_at + RATE + RATE / 2) as f64)
+            .collect();
+        assert!(consecutive(&later));
+        assert_positions(&later, |k| Some((k * SYMBOL - cut_len as u64) as f64));
+    }
+
+    #[test]
+    fn unrelated_audio_does_not_move_the_symbol_grid() {
+        let at = 8 * RATE;
+        let gap = 2 * RATE;
+        let sender = syllabic_noise(LONG, 3);
+        let mut viewer = heard(&sender, 0);
+        viewer[at..at + gap].copy_from_slice(&syllabic_noise(LONG, 103)[at..at + gap]);
+        let references = describe(&sender);
+        let mut listener = Listener::default();
+        for chunk in viewer.chunks(1024) {
+            listener.push(&references, chunk, None).unwrap();
+        }
+        let unshifted = CONTEXT_FRAMES + SYMBOL_FRAMES * listener.next_tag;
+        assert_eq!(listener.next_f, unshifted);
+    }
+
+    #[test]
+    fn a_silent_lead_in_gives_no_repeated_symbol_and_correct_positions() {
+        for lead_in in [336, 500, 1000, 2000] {
+            let shift = lead_in * RATE / 1000;
+            let sender = syllabic_noise(12 * RATE, 21);
+            let mut viewer = vec![0; shift];
+            viewer.extend(heard(&sender, 0));
+            let found = run(&sender, &viewer);
+            assert!(consecutive(&found), "{lead_in} ms");
+            let errs = errors(&found, |k| Some((k * SYMBOL) as f64 + shift as f64));
+            assert!(max_abs(&errs) <= TOLERANCE, "{lead_in} ms");
+        }
+    }
+
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    fn with_tone(mut sender: Vec<i16>, at: std::ops::Range<usize>) -> Vec<i16> {
+        for i in at {
+            let phase = 2.0 * std::f32::consts::PI * 440.0 * i as f32 / RATE as f32;
+            sender[i] = (1000.0 * phase.sin()) as i16;
+        }
+        sender
+    }
+
+    #[test]
+    fn a_steady_tone_is_crossed_with_consecutive_symbols_and_correct_positions() {
+        let sender = with_tone(syllabic_noise(LONG, 5), 8 * RATE..11 * RATE);
+        let found = run(&sender, &heard(&sender, 0));
+        assert!(consecutive(&found));
+        assert_positions(&found, |k| Some((k * SYMBOL) as f64));
+    }
+}
