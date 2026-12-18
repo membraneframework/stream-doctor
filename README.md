@@ -1,41 +1,330 @@
 # stream-doctor
 
-<p align="center">
-  <img src="assets/demo.webp" alt="stream-doctor detecting a 500 ms audio delay in a buggy RTMP to HLS pipeline" width="800">
-</p>
-
-<p align="center">
-  <sub>The demo runs an RTMP to HLS pipeline that delays the audio track by
-  500 ms. A viewer of the output would notice that the lips are out of sync,
-  but not by how much. stream-doctor measures the mismatch and reports its
-  exact value.</sub>
-</p>
+**Playwright for your video pipeline.** stream-doctor publishes a stream into
+your pipeline, watches what comes out the other end and turns the comparison
+into metrics you can assert on. The goal is that regressions in sync, latency,
+frame delivery or playback quality get caught by CI, not by someone clicking
+through a list of manual checks before a release.
 
 [![npm](https://img.shields.io/npm/v/stream-doctor.svg)](https://www.npmjs.com/package/stream-doctor)
 [![CI](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml)
 
-Automated end-to-end testing for video infrastructure.
+<p align="center">
+  <img src="assets/frames_demo.webp" alt="stream-doctor passing against a healthy RTMP to HLS pipeline and failing against one that drops video frames" width="800">
+</p>
 
-> **Status: early proof of concept.** This repository shows the core idea
-> working on a single RTMP to HLS scenario with a handful of metrics. It is a
-> preview of the approach, not a finished product.
-> The planned scope, including a wider set of metrics,
-> chaos testing (packet loss, bandwidth limits, jitter), more ingest and
-> playback protocols, and SDKs for popular test runners, is described in
-> [issue #1](https://github.com/membraneframework/stream-doctor/issues/1).
-> Feedback on it is welcome.
+<p align="center">
+  <sub>Two runs of <a href="examples/frames.ts">examples/frames.ts</a>, recorded
+  separately and shown side by side. The pipeline on the right drops a fifth
+  of the video frames, in freezes of uneven length. A viewer of its output would notice the stutter, but
+  not how much is lost. stream-doctor counts the missing frames and fails the
+  test.</sub>
+</p>
 
-> Join the conversation in
+```ts
+const viewer = await session.addViewer(hlsUrl);
+const streamer = session.startStreamer(rtmpUrl, { synthetic: {} });
+await streamer.waitUntilLive();
+// ... let it measure ...
+const metrics = await viewer.stop();
+
+expect(metrics.frame_sequence.video.missing.total_count).toBe(0);
+expect(Math.abs(metrics.desync.audio_ahead_ms.median)).toBeLessThan(50);
+expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
+```
+
+> **Early preview.** It covers RTMP in and HLS out today. The planned scope is
+> described in [issue #1](https://github.com/membraneframework/stream-doctor/issues/1),
+> and feedback is welcome in
 > [discussion #16](https://github.com/membraneframework/stream-doctor/discussions/16).
 
-stream-doctor publishes a stream into your pipeline, watches what comes out the
-other end and turns the comparison into metrics you can assert on. The goal is
-that regressions in sync, latency, frame delivery or playback quality get
-caught by CI, not by someone clicking through a list of manual checks before a
-release.
+## What it measures
 
-Built on the [Membrane Framework](https://membrane.stream) and
-[Boombox](https://hexdocs.pm/boombox).
+| Metric | What it catches |
+|---|---|
+| `desync` | Audio and video out of sync, in milliseconds |
+| `frame_sequence` | Video frames or audio lost, repeated or reordered |
+| `time_to_first_frame` | A slow start, from publishing to the first segment being available |
+| `availability_latency` | Delay between a frame being sent and being downloadable |
+| `playlist_age` | A playlist that stops getting new segments |
+| `playlist_requests` | Playlist reloads that fail, time out or respond slowly |
+| `content` | A black picture or silent audio |
+| `rtmp_publish` | An ingest that refuses or drops the RTMP publish |
+
+<details>
+<summary>The metrics from the frame dropping run above</summary>
+
+```json
+{
+  "desync": {
+    "status": "measured",
+    "audio_ahead_ms": {
+      "max": 11,
+      "min": -19,
+      "median": -19,
+      "avg": -18.9,
+      "std_dev": 1.8,
+      "recent": [
+        -19,
+        -19,
+        -19,
+        -19,
+        -19,
+        -19,
+        -19,
+        -19,
+        -19,
+        -19
+      ]
+    },
+    "video_frame_duration_ms": 33
+  },
+  "time_to_first_frame": {
+    "status": "measured",
+    "value_ms": 3849
+  },
+  "frame_sequence": {
+    "status": "measured",
+    "method": "markers",
+    "audio": {
+      "duplicated": {
+        "events": [
+          {
+            "count": 1,
+            "frame": 0
+          },
+          {
+            "count": 1,
+            "frame": 321
+          }
+        ],
+        "total_count": 2,
+        "max_repeated": 1
+      },
+      "missing": {
+        "events": [
+          {
+            "count": 1,
+            "frame": 154
+          },
+          {
+            "count": 1,
+            "frame": 160
+          },
+          {
+            "count": 1,
+            "frame": 192
+          },
+          {
+            "count": 1,
+            "frame": 288
+          },
+          {
+            "count": 1,
+            "frame": 320
+          },
+          {
+            "count": 1,
+            "frame": 384
+          },
+          {
+            "count": 1,
+            "frame": 480
+          },
+          {
+            "count": 1,
+            "frame": 538
+          },
+          {
+            "count": 1,
+            "frame": 544
+          },
+          {
+            "count": 1,
+            "frame": 576
+          }
+        ],
+        "total_count": 12,
+        "max_in_a_row": 1
+      },
+      "reordered": {
+        "events": [],
+        "total_count": 0,
+        "max_depth": 0
+      }
+    },
+    "video": {
+      "duplicated": {
+        "events": [],
+        "total_count": 0,
+        "max_repeated": 0
+      },
+      "missing": {
+        "events": [
+          {
+            "count": 20,
+            "frame": 30
+          },
+          {
+            "count": 5,
+            "frame": 85
+          },
+          {
+            "count": 5,
+            "frame": 120
+          },
+          {
+            "count": 20,
+            "frame": 180
+          },
+          {
+            "count": 5,
+            "frame": 235
+          },
+          {
+            "count": 5,
+            "frame": 270
+          },
+          {
+            "count": 20,
+            "frame": 330
+          },
+          {
+            "count": 5,
+            "frame": 385
+          },
+          {
+            "count": 5,
+            "frame": 420
+          },
+          {
+            "count": 20,
+            "frame": 480
+          }
+        ],
+        "total_count": 110,
+        "max_in_a_row": 20
+      },
+      "reordered": {
+        "events": [],
+        "total_count": 0,
+        "max_depth": 0
+      }
+    }
+  },
+  "availability_latency": {
+    "status": "measured",
+    "latency_ms": {
+      "max": 2046,
+      "min": 903,
+      "median": 1521,
+      "avg": 1455.5,
+      "std_dev": 425.9,
+      "recent": [
+        1521,
+        1165,
+        1144,
+        1954,
+        903,
+        2046
+      ]
+    }
+  },
+  "playlist_requests": {
+    "status": "measured",
+    "requests": 8,
+    "timeouts": 0,
+    "failed": 0,
+    "http_statuses": {
+      "200": 8
+    },
+    "response_ms": {
+      "max": 3,
+      "min": 1,
+      "median": 2,
+      "avg": 2,
+      "std_dev": 0.7,
+      "recent": [
+        2,
+        2,
+        3,
+        1,
+        2,
+        2,
+        3,
+        1
+      ]
+    }
+  },
+  "playlist_age": {
+    "status": "measured",
+    "stale": 0,
+    "age_ms": {
+      "max": 3477,
+      "min": 1283,
+      "median": 2641,
+      "avg": 2583.5,
+      "std_dev": 757.1,
+      "recent": [
+        2641,
+        2311,
+        2312,
+        3477,
+        1283,
+        3477
+      ]
+    },
+    "current_age_ms": 0,
+    "target_duration_ms": 3000
+  },
+  "content": {
+    "status": "measured",
+    "audio": {
+      "silence": {
+        "events": [],
+        "duration_ms": {
+          "max": null,
+          "min": null,
+          "total": 0,
+          "median": null,
+          "avg": null,
+          "std_dev": null
+        }
+      }
+    },
+    "video": {
+      "black": {
+        "events": [],
+        "duration_ms": {
+          "max": null,
+          "min": null,
+          "total": 0,
+          "median": null,
+          "avg": null,
+          "std_dev": null
+        }
+      }
+    }
+  }
+}
+```
+
+</details>
+
+## How it works
+
+```mermaid
+flowchart LR
+  S[streamer] -- "RTMP, marked audio and video" --> P[your pipeline]
+  P -- HLS --> V[viewers]
+  V --> M[metrics]
+```
+
+The stream carries markers in both audio and video that identify each moment
+of the source. Because a viewer can recover the original position from what
+it receives, it can measure exactly what the pipeline did to the stream.
+
+Built on the [Membrane Framework](https://membrane.stream).
 
 The project consists of:
 
@@ -123,10 +412,6 @@ Adding the viewer before starting the streamer is what lets `time_to_first_frame
 moment a segment becomes available leaves no trace to read afterwards, so a
 viewer that joins a stream already running reports `missed_first_frame` instead of a number.
 
-The stream carries markers in both audio and video that identify each moment
-of the source. Because a viewer can recover the original position from what
-it receives, it can measure exactly what the pipeline did to the stream.
-
 A synthetic input needs no media of your own: the daemon generates both tracks
 and marks them. `{ synthetic: {} }` gives 640x360 at 30 fps, 48 kHz mono AAC,
 and a stream that never ends.
@@ -134,25 +419,53 @@ and a stream that never ends.
 A `GET /streamer` reports the settings as the daemon resolved them, with every
 default filled in, so a test can assert on what it actually got.
 
-To try it against a local pipeline, start one of the examples (they need
-ffmpeg and python3):
+To try it against a local pipeline, clone the repository and start one of the
+examples (they need ffmpeg and python3):
 
 ```sh
+npm install --no-save stream-doctor # the examples import the package
 examples/working_infra.sh # a local RTMP -> HLS pipeline to measure against
 ```
 
-Then run a script like the one above against it, for example
-[`examples/desync.ts`](examples/desync.ts) with `node examples/desync.ts`.
-The example publishes an `.mp4` fixture, `test.mp4` in the current directory
-by default, or the path given as the first argument. The repository does not
-ship one, so bring any short file with both audio and video.
-`examples/buggy_infra.sh` is the same pipeline with the audio delayed by
-500 ms, which the check should catch.
+Then, in a second terminal, run [`examples/frames.ts`](examples/frames.ts)
+against it with `node examples/frames.ts` (Node 22.18+ runs TypeScript
+directly). It is a `node:test` test that publishes a synthetic stream, so it
+needs no media of your own, and it passes when no video frames are missing.
+`examples/dropping_infra.sh` is the same pipeline with a fifth of the video
+frames dropped, in freezes of uneven length, which fails the test.
+
+[`examples/desync.ts`](examples/desync.ts) tests the audio and video sync the
+same way. `examples/buggy_infra.sh` is the same pipeline with the audio
+delayed by 500 ms, which fails that test.
 
 `session()` spawns the daemon bundled with the npm package on a free port,
 `session({ port })` picks the port and `session({ binary })` the executable.
 To use a daemon you started yourself, pass `session({ daemonUrl: "http://..." })`,
 then nothing is spawned.
+
+## Running in CI
+
+The daemon binary arrives with the npm package, so a job only has to bring
+your pipeline up and run the tests:
+
+```yaml
+jobs:
+  stream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: |
+          ./start_pipeline.sh & # whatever starts your RTMP ingest and HLS output
+          curl -s --retry 10 --retry-connrefused -o /dev/null http://127.0.0.1:8123/ # wait until it serves
+          node --test
+```
+
+This repository runs its own examples that way, see the `examples` job in
+[`ci.yml`](.github/workflows/ci.yml).
 
 ## HTTP API
 
