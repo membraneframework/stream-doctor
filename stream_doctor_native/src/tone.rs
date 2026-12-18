@@ -19,7 +19,7 @@ use std::{
     ops::{Deref, DerefMut},
 };
 
-const SYMBOL_MS: u32 = 30;
+pub(crate) const SYMBOL_MS: u32 = 30;
 
 const DATA_BITS: u32 = 12;
 const MAX_SYMBOL: u32 = 1 << DATA_BITS;

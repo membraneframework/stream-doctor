@@ -5,3 +5,4 @@ edition = "2024"
 
 [dependencies]
 bitvec = "1.1.1"
+spectrum-analyzer = "2.0"

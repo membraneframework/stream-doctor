@@ -1,3 +1,4 @@
+pub mod audio_fingerprint;
 pub mod bar;
 pub mod matcher;
 pub mod picture;
