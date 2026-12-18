@@ -25,7 +25,7 @@ defmodule StreamDoctor.CollectorTest do
       )
     end
 
-    Collector.record(collector, {:audio_symbol_received, 1, Membrane.Time.milliseconds(30)})
+    Collector.record(collector, {:audio_symbol_received, 1, Membrane.Time.milliseconds(90)})
     Collector.record(collector, {:first_frame_arrived, 1_700})
     Collector.record(collector, {:segment_available, 4, 1_000})
 
