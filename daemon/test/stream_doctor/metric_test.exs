@@ -499,6 +499,17 @@ defmodule StreamDoctor.MetricTest do
       end
     end
 
+    test "an external streamer is not measured whatever happens" do
+      events = [watching(100), missed(), arrived(500)]
+
+      report =
+        Metric.TimeToFirstFrame.report(
+          run(Metric.TimeToFirstFrame, [external_streamer: true], events)
+        )
+
+      assert report == %{status: :not_measured, value_ms: nil}
+    end
+
     test "a missed start cannot follow another event" do
       assert_raise RuntimeError, ~r/viewer is created/, fn ->
         ttff([watching(1_500), missed()])
@@ -519,6 +530,17 @@ defmodule StreamDoctor.MetricTest do
         {:video_chunk_received, segment, pts},
         {:video_frame_received, number, pts}
       ]
+    end
+
+    test "an external streamer is not measured" do
+      events = frame(60, 37, 2500) ++ [{:segment_available, 37, 3000}]
+      state = run(Metric.AvailabilityLatency, [external_streamer: true], events)
+
+      assert %{status: :not_measured} = Metric.AvailabilityLatency.report(state)
+    end
+
+    test "without samples the status is waiting" do
+      assert %{status: :waiting} = latency([])
     end
 
     test "a segment is measured from when its frame was sent to when it was listed" do
