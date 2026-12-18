@@ -458,9 +458,14 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: ./start_pipeline.sh & # whatever starts your RTMP ingest and HLS output
-      - run: node --test
+      - run: |
+          ./start_pipeline.sh & # whatever starts your RTMP ingest and HLS output
+          curl -s --retry 10 --retry-connrefused -o /dev/null http://127.0.0.1:8123/ # wait until it serves
+          node --test
 ```
+
+This repository runs its own examples that way, see the `examples` job in
+[`ci.yml`](.github/workflows/ci.yml).
 
 ## HTTP API
 
