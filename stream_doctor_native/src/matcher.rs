@@ -482,3 +482,320 @@ pub(crate) fn median(values: &VecDeque<f64>) -> f64 {
         n => f64::midpoint(sorted[n / 2 - 1], sorted[n / 2]),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picture(index: u64) -> Vec<u8> {
+        let mut state = index.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        (0..THUMBNAIL_LEN)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 32) as u8
+            })
+            .collect()
+    }
+
+    fn noisy(index: u64) -> Vec<u8> {
+        picture(index)
+            .into_iter()
+            .enumerate()
+            .map(|(i, luma)| luma.saturating_add_signed(((i * 31 + index as usize) % 7) as i8 - 3))
+            .collect()
+    }
+
+    fn references(count: u64) -> References {
+        references_of(count, picture)
+    }
+
+    fn references_of(count: u64, picture: impl Fn(u64) -> Vec<u8>) -> References {
+        let mut references = References::default();
+        for index in 0..count {
+            references.insert(index, &picture(index)).unwrap();
+        }
+        references
+    }
+
+    fn observe_all(
+        matcher: &mut Matcher,
+        references: &References,
+        first_tag: i64,
+        descriptors: impl IntoIterator<Item = Vec<u8>>,
+    ) -> Vec<(u64, i64)> {
+        descriptors
+            .into_iter()
+            .zip(first_tag..)
+            .flat_map(|(descriptor, tag)| matcher.observe(references, &descriptor, tag).unwrap())
+            .collect()
+    }
+
+    fn decode(references: &References, viewer: &[u64]) -> Vec<u64> {
+        decode_with(references, viewer, noisy)
+    }
+
+    fn decode_with(
+        references: &References,
+        viewer: &[u64],
+        picture: impl Fn(u64) -> Vec<u8>,
+    ) -> Vec<u64> {
+        let mut matcher = Matcher::default();
+        let descriptors = viewer.iter().map(|&index| picture(index));
+        let mut decided = observe_all(&mut matcher, references, 0, descriptors);
+        decided.extend(matcher.finish(references));
+        let numbers: Vec<i64> = decided.iter().map(|&(_, frame)| frame).collect();
+        assert_eq!(numbers, (0..viewer.len() as i64).collect::<Vec<_>>());
+        decided.into_iter().map(|(index, _)| index).collect()
+    }
+
+    #[test]
+    fn a_dropped_viewer_frame_shows_as_a_step_of_two() {
+        let viewer: Vec<u64> = (0..150).filter(|&index| index != 70).collect();
+        assert_eq!(decode(&references(200), &viewer), viewer);
+    }
+
+    #[test]
+    fn a_repeated_viewer_frame_shows_as_a_step_of_zero() {
+        let mut viewer: Vec<u64> = (0..150).collect();
+        viewer.insert(70, 70);
+        assert_eq!(decode(&references(200), &viewer), viewer);
+    }
+
+    #[test]
+    fn the_start_is_found_when_the_viewer_begins_in_the_middle() {
+        let viewer: Vec<u64> = (100..250).collect();
+        assert_eq!(decode(&references(300), &viewer), viewer);
+    }
+
+    #[test]
+    fn the_start_is_found_after_the_ring_wraps() {
+        let viewer: Vec<u64> = (2500..2900).collect();
+        assert_eq!(decode(&references(3000), &viewer), viewer);
+    }
+
+    #[test]
+    fn a_viewer_with_no_references_yields_nothing() {
+        let references = References::default();
+        let mut matcher = Matcher::default();
+        let mut decided = observe_all(&mut matcher, &references, 0, (0..100).map(noisy));
+        decided.extend(matcher.finish(&references));
+        assert_eq!(decided, vec![]);
+    }
+
+    #[test]
+    fn frames_seen_before_the_references_are_absent_from_the_pairs() {
+        let mut references = References::default();
+        let mut matcher = Matcher::default();
+        let mut decided = observe_all(&mut matcher, &references, 0, (0..50).map(noisy));
+        for index in 0..200 {
+            references.insert(index, &picture(index)).unwrap();
+        }
+        let late = (50..150).map(noisy);
+        decided.extend(observe_all(&mut matcher, &references, 50, late));
+        decided.extend(matcher.finish(&references));
+
+        let expected: Vec<(u64, i64)> = (21..150).map(|index| (index as u64, index)).collect();
+        assert_eq!(decided, expected);
+    }
+
+    #[test]
+    fn every_observed_frame_gets_one_decision_after_finish() {
+        for count in [1, 20, 30, 61, 100] {
+            let viewer: Vec<u64> = (0..count).collect();
+            let decided = decode(&references(200), &viewer);
+            assert_eq!(decided.len(), viewer.len(), "{count} frames");
+        }
+    }
+
+    #[test]
+    fn decisions_come_sixty_frames_late() {
+        let references = references(200);
+        let mut matcher = Matcher::default();
+        let early = observe_all(&mut matcher, &references, 0, (0..60).map(noisy));
+        let late = observe_all(&mut matcher, &references, 60, (60..65).map(noisy));
+        assert_eq!((early.len(), late.len()), (0, 5));
+    }
+
+    fn descents(indices: &[u64]) -> usize {
+        indices.windows(2).filter(|pair| pair[1] < pair[0]).count()
+    }
+
+    fn wrong(decided: &[u64], viewer: &[u64]) -> usize {
+        decided.iter().zip(viewer).filter(|(a, b)| a != b).count()
+    }
+
+    fn jumping(before: std::ops::Range<u64>, after: std::ops::Range<u64>) -> Vec<u64> {
+        before.chain(after).collect()
+    }
+
+    fn assert_followed(viewer: &[u64], reference_count: u64, expected_descents: usize) {
+        let decided = decode(&references(reference_count), viewer);
+        assert!(wrong(&decided, viewer) <= 30, "{}", wrong(&decided, viewer));
+        assert_eq!(descents(&decided), expected_descents);
+    }
+
+    #[test]
+    fn a_jump_back_by_a_hundred_frames_is_followed() {
+        assert_followed(&jumping(0..300, 200..400), 500, 1);
+    }
+
+    #[test]
+    fn a_jump_forward_by_a_hundred_frames_is_followed() {
+        assert_followed(&jumping(0..300, 400..600), 700, 0);
+    }
+
+    #[test]
+    fn a_jump_back_by_five_frames_is_followed() {
+        assert_followed(&jumping(0..200, 195..400), 500, 1);
+    }
+
+    #[test]
+    fn a_clean_long_stream_never_resyncs() {
+        let viewer: Vec<u64> = (0..1000).collect();
+        assert_eq!(decode(&references(1100), &viewer), viewer);
+    }
+
+    fn with_drops_and_repeats() -> Vec<u64> {
+        let mut viewer: Vec<u64> = (0..600).filter(|index| index % 97 != 50).collect();
+        for position in [450, 300, 150] {
+            viewer.insert(position, viewer[position]);
+        }
+        viewer
+    }
+
+    #[test]
+    fn single_drops_and_repeats_never_resync() {
+        let viewer = with_drops_and_repeats();
+        assert_eq!(decode(&references(700), &viewer), viewer);
+    }
+
+    #[test]
+    fn still_content_gets_a_pair_per_frame_without_a_descent() {
+        let mut references = References::default();
+        for index in 0..400 {
+            references.insert(index, &picture(0)).unwrap();
+        }
+        let decided = decode(&references, &[0; 300]);
+        assert_eq!(descents(&decided), 0);
+    }
+
+    #[test]
+    fn content_missing_from_the_references_gets_a_pair_per_frame() {
+        let viewer = jumping(0..200, 1000..1200);
+        let decided = decode(&references(500), &viewer);
+        assert_eq!(decided.len(), viewer.len());
+    }
+
+    fn hash(mut x: u64) -> u64 {
+        x ^= x >> 33;
+        x = x.wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+        x ^= x >> 33;
+        x = x.wrapping_mul(0xC4CE_B9FE_1A85_EC53);
+        x ^ (x >> 33)
+    }
+
+    fn texture(x: f64, y: f64) -> f64 {
+        let smooth = |t: f64| t * t * (3.0 - 2.0 * t);
+        [(16.0, 0.6), (6.0, 0.3), (2.5, 0.1)]
+            .into_iter()
+            .enumerate()
+            .map(|(octave, (cell, weight))| {
+                let (gx, gy) = (x / cell, y / cell);
+                let (ix, iy) = (gx.floor(), gy.floor());
+                let (fx, fy) = (smooth(gx - ix), smooth(gy - iy));
+                let corner = |dx: f64, dy: f64| {
+                    let lattice = (((ix + dx) as i64 as u64) << 28) ^ ((iy + dy) as i64 as u64);
+                    (hash(((octave as u64) << 56) ^ lattice) % 256) as f64
+                };
+                let top = corner(0.0, 0.0) + (corner(1.0, 0.0) - corner(0.0, 0.0)) * fx;
+                let bottom = corner(0.0, 1.0) + (corner(1.0, 1.0) - corner(0.0, 1.0)) * fx;
+                weight * (top + (bottom - top) * fy)
+            })
+            .sum()
+    }
+
+    fn textured(index: u64, pan: f64, amplitude: f64) -> Vec<u8> {
+        (0..THUMBNAIL_LEN)
+            .map(|pixel| {
+                let (x, y) = (
+                    (pixel % thumbnail::WIDTH) as f64,
+                    (pixel / thumbnail::WIDTH) as f64,
+                );
+                let seed = index.wrapping_mul(1_000_003) ^ ((pixel as u64) << 20);
+                let noise = (hash(seed) % 2001) as f64 / 1000.0 * amplitude - amplitude;
+                (texture(x + pan * index as f64, y) + noise)
+                    .clamp(0.0, 255.0)
+                    .round() as u8
+            })
+            .collect()
+    }
+
+    fn with_repeats(mut viewer: Vec<u64>, every: usize, offset: usize) -> Vec<u64> {
+        for position in (offset..viewer.len()).step_by(every).rev() {
+            viewer.insert(position, viewer[position]);
+        }
+        viewer
+    }
+
+    fn events(indices: &[u64]) -> (u64, usize, usize) {
+        let missing = indices
+            .windows(2)
+            .filter(|pair| pair[1] > pair[0])
+            .map(|pair| pair[1] - pair[0] - 1)
+            .sum();
+        let repeats = indices.windows(2).filter(|pair| pair[1] == pair[0]).count();
+        (missing, repeats, descents(indices))
+    }
+
+    #[test]
+    fn a_textured_still_seen_through_noise_gives_consecutive_indices() {
+        let references = references_of(400, |_| textured(0, 0.0, 0.0));
+        let viewer: Vec<u64> = (0..300).collect();
+        let decided = decode_with(&references, &viewer, |index| textured(index, 0.0, 3.0));
+        assert!(decided.windows(2).all(|pair| pair[1] == pair[0] + 1));
+    }
+
+    #[test]
+    fn repeats_on_a_slow_pan_are_counted_exactly() {
+        let references = references_of(1200, |index| textured(index, 0.1, 0.0));
+        let viewer = with_repeats((150..1050).collect(), 97, 50);
+        let decided = decode_with(&references, &viewer, |index| textured(index, 0.1, 3.0));
+        assert_eq!(events(&decided), (0, 9, 0));
+    }
+
+    #[test]
+    fn a_viewer_identical_to_the_sender_is_decoded_exactly() {
+        let references = references_of(700, |index| textured(index, 0.25, 0.0));
+        let viewer = with_drops_and_repeats();
+        let decided = decode_with(&references, &viewer, |index| textured(index, 0.25, 0.0));
+        assert_eq!(decided, viewer);
+    }
+
+    #[test]
+    fn drops_repeats_and_a_jump_on_a_pan_are_counted_exactly() {
+        let references = references_of(1700, |index| textured(index, 0.25, 0.0));
+        let played: Vec<u64> = (150..1350)
+            .filter(|index| (index - 150) % 131 != 60 && !(500..510).contains(index))
+            .collect();
+        let mut played = with_repeats(played, 173, 80);
+        let frozen = played.iter().position(|&index| index == 1000).unwrap();
+        played.splice(frozen..frozen, [1000; 5]);
+        let viewer = [played, (1195..1500).collect()].concat();
+        let decided = decode_with(&references, &viewer, |index| textured(index, 0.25, 2.0));
+        assert_eq!(events(&decided), events(&viewer));
+    }
+
+    #[test]
+    fn a_thumbnail_of_another_size_is_refused_as_a_reference_and_from_the_viewer() {
+        let wrong_length = DescriptorError::WrongLength {
+            expected: THUMBNAIL_LEN,
+            got: 10,
+        };
+        let mut references = References::default();
+        assert_eq!(references.insert(0, &[0; 10]).as_ref(), Err(&wrong_length));
+        let observed = Matcher::default().observe(&references, &[0; 10], 0);
+        assert_eq!(observed, Err(wrong_length));
+    }
+}

@@ -58,3 +58,59 @@ fn overlaps(length: usize, cells: usize) -> Vec<Vec<(usize, u64)>> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn uniform(width: u32, height: u32, luma: u8) -> Vec<u8> {
+        let mut frame = vec![128; (width * height * 3 / 2) as usize];
+        frame[..(width * height) as usize].fill(luma);
+        frame
+    }
+
+    fn smooth(width: u32, height: u32) -> Vec<u8> {
+        let mut frame = uniform(width, height, 0);
+        for y in 0..height {
+            for x in 0..width {
+                let fx = (x as f32 + 0.5) / width as f32;
+                let fy = (y as f32 + 0.5) / height as f32;
+                frame[(y * width + x) as usize] = (20.0 + 80.0 * fx + 140.0 * fy).round() as u8;
+            }
+        }
+        frame
+    }
+
+    fn mean_difference(a: &[u8], b: &[u8]) -> f64 {
+        let total: u32 = a
+            .iter()
+            .zip(b)
+            .map(|(&a, &b)| u32::from(a.abs_diff(b)))
+            .sum();
+        f64::from(total) / a.len() as f64
+    }
+
+    #[test]
+    fn agrees_across_resolutions() {
+        let reference = thumbnail(&smooth(1280, 720), 1280, 720);
+        for (width, height) in [(960, 540), (854, 480), (640, 360)] {
+            let scaled = thumbnail(&smooth(width, height), width, height);
+            let difference = mean_difference(&reference, &scaled);
+            assert!(difference < 0.1, "{width}x{height}: {difference}");
+        }
+    }
+
+    #[test]
+    fn a_flat_picture_stays_flat_when_sizes_do_not_divide() {
+        for (width, height) in [(854, 480), (1000, 563), (130, 73)] {
+            let scaled = thumbnail(&uniform(width, height, 137), width, height);
+            assert_eq!(scaled, vec![137; WIDTH * HEIGHT]);
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "expected an I420 frame")]
+    fn a_frame_of_another_size_panics() {
+        let _ = thumbnail(&uniform(320, 180, 128), 640, 360);
+    }
+}
