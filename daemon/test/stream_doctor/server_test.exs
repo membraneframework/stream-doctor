@@ -51,4 +51,85 @@ defmodule StreamDoctor.ServerTest do
     assert %{status: :not_measured} = metrics.time_to_first_frame
     assert %{status: :not_measured} = metrics.availability_latency
   end
+
+  @long_file %{"synthetic" => %{"duration" => 600}}
+
+  test "writing a file without a duration is refused" do
+    assert {:error, {:invalid_input, reason}} =
+             Server.write_file(%{"synthetic" => %{}}, "never.mp4")
+
+    assert reason =~ "duration"
+  end
+
+  test "writing a file longer than the limit is refused" do
+    limit = Application.fetch_env!(:stream_doctor, :max_file_duration_s)
+
+    assert {:error, {:invalid_input, reason}} =
+             Server.write_file(%{"synthetic" => %{"duration" => limit + 1}}, "never.mp4")
+
+    assert reason =~ "at most #{limit}"
+  end
+
+  # ffmpeg -f lavfi -i sine=d=1 -c:a libopus -b:a 16k opus.mp4
+  @tag :tmp_dir
+  test "writing a file from one with an unsupported track is refused", %{tmp_dir: dir} do
+    assert {:error, {:invalid_input, reason}} =
+             Server.write_file(%{"file" => "test/fixtures/mp4/opus.mp4"}, Path.join(dir, "o.mp4"))
+
+    assert reason =~ "track"
+  end
+
+  @tag :tmp_dir
+  test "writing a file gives up after the timeout and stops the pipeline", %{tmp_dir: dir} do
+    timeout = Application.fetch_env!(:stream_doctor, :file_timeout_ms)
+    Application.put_env(:stream_doctor, :file_timeout_ms, 100)
+    on_exit(fn -> Application.put_env(:stream_doctor, :file_timeout_ms, timeout) end)
+
+    assert {:error, reason} = Server.write_file(@long_file, Path.join(dir, "long.mp4"))
+
+    assert reason =~ "100 ms"
+    assert %{active: 0} = DynamicSupervisor.count_children(StreamDoctor.FileSupervisor)
+  end
+
+  @tag :tmp_dir
+  test "writing more files at once than the limit is refused", %{tmp_dir: dir} do
+    limit = Application.fetch_env!(:stream_doctor, :max_file_jobs)
+
+    for n <- 1..limit do
+      start_supervised!(
+        {Task, fn -> Server.write_file(@long_file, Path.join(dir, "#{n}.mp4")) end},
+        id: n
+      )
+    end
+
+    on_exit(fn ->
+      for {_id, pid, _type, _modules} <-
+            DynamicSupervisor.which_children(StreamDoctor.FileSupervisor) do
+        DynamicSupervisor.terminate_child(StreamDoctor.FileSupervisor, pid)
+      end
+    end)
+
+    wait_until(fn ->
+      DynamicSupervisor.count_children(StreamDoctor.FileSupervisor).active == limit
+    end)
+
+    assert {:error, :too_many_files} = Server.write_file(@long_file, Path.join(dir, "over.mp4"))
+  end
+
+  @tag :tmp_dir
+  test "writing a file replies once it is written", %{tmp_dir: dir} do
+    path = Path.join(dir, "marked.mp4")
+    synthetic = %{"duration" => 1, "video" => %{"width" => 320, "height" => 240}}
+
+    assert :ok = Server.write_file(%{"synthetic" => synthetic}, path)
+    assert File.stat!(path).size > 0
+  end
+
+  defp wait_until(condition, attempts \\ 100) do
+    cond do
+      condition.() -> :ok
+      attempts == 0 -> flunk("condition not met")
+      true -> Process.sleep(20) && wait_until(condition, attempts - 1)
+    end
+  end
 end

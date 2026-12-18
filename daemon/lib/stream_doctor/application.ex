@@ -19,6 +19,9 @@ defmodule StreamDoctor.Application do
         [
           StreamDoctor.Server,
           {DynamicSupervisor, name: StreamDoctor.WorkerSupervisor},
+          {DynamicSupervisor,
+           name: StreamDoctor.FileSupervisor,
+           max_children: Application.fetch_env!(:stream_doctor, :max_file_jobs)},
           {Bandit, plug: StreamDoctor.Api, ip: ip, port: port}
         ]
 
