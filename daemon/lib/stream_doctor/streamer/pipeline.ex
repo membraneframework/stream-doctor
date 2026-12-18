@@ -9,6 +9,9 @@ defmodule StreamDoctor.Streamer.Pipeline do
     * `{:streamer_connected, pipeline_pid, at_ms}` once the ingest accepts the publish
     * `{:streamer_live, pipeline_pid}` once the first video frame reaches the sink
     * `{:video_frame_sent, frame_number, at_ms}` for each video frame
+    * `{:video_frame_described, index, thumbnail}` for each video frame, with method `:fingerprint`
+    * `{:audio_sent, pts}` for each audio buffer
+    * `{:audio_symbol_described, index, descriptor}` for each audio symbol, with method `:fingerprint`
   """
 
   use Membrane.Pipeline
@@ -29,6 +32,7 @@ defmodule StreamDoctor.Streamer.Pipeline do
     state = %{
       rtmp_url: Keyword.fetch!(opts, :rtmp_url),
       on_live: Keyword.get(opts, :on_live),
+      method: :markers,
       awaiting_tracks: nil
     }
 
@@ -36,9 +40,20 @@ defmodule StreamDoctor.Streamer.Pipeline do
       {:synthetic, config} ->
         config |> Input.Synthetic.tracks() |> stream(config, state)
 
-      {:file, path} ->
-        {[spec: Input.File.spec(path)], state}
+      {:file, path, method} ->
+        {[spec: Input.File.spec(path)], %{state | method: method}}
     end
+  end
+
+  @impl true
+  def handle_child_notification(
+        {:new_tracks, tracks},
+        :demuxer,
+        _ctx,
+        %{method: :fingerprint} = state
+      ) do
+    {builders, describe} = Input.File.passthrough(tracks, state.on_live)
+    link(builders, describe, state)
   end
 
   @impl true
@@ -93,7 +108,11 @@ defmodule StreamDoctor.Streamer.Pipeline do
   end
 
   defp stream(track_builders, config, state) do
-    spec = track_builders |> Processing.tracks(config) |> RTMP.link(state.rtmp_url, state.on_live)
+    track_builders |> Processing.tracks(config) |> link([], state)
+  end
+
+  defp link(track_builders, extra_spec, state) do
+    spec = RTMP.link(track_builders, state.rtmp_url, state.on_live) ++ extra_spec
 
     {[spec: spec], %{state | awaiting_tracks: track_builders |> Map.keys() |> MapSet.new()}}
   end

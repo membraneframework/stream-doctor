@@ -15,12 +15,14 @@ let requests: { method?: string; path?: string; body: unknown }[] = [];
 
 const desync = {
   status: "measured",
+  method: "markers",
   video_frame_duration_ms: 33,
   audio_ahead_ms: { min: -14, median: -12, max: -10, avg: -12, std_dev: 1.6, recent: [-12, -10] },
 };
 
 const availabilityLatency = {
   status: "measured",
+  method: "markers",
   latency_ms: {
     min: 2_380,
     median: 2_400,
@@ -185,6 +187,18 @@ test("startStreamer posts the input and waitUntilLive polls until frames flow", 
   });
   assert.equal(requests.filter((r) => r.method === "GET" && r.path === "/streamer").length, 3);
   assert.deepEqual(await streamer.stop(), { status: "stopped" });
+});
+
+test("startStreamer sends the method of a file input", async () => {
+  requests = [];
+  const s = await session({ daemonUrl: url });
+  s.startStreamer("rtmp://host/app/key", { file: "clip.mp4", method: "fingerprint" });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(requests[1], {
+    method: "POST",
+    path: "/streamer",
+    body: { input: { file: "clip.mp4", method: "fingerprint" }, rtmp_url: "rtmp://host/app/key" },
+  });
 });
 
 test("startStreamer sends a synthetic input as an object", async () => {

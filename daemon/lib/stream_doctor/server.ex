@@ -10,6 +10,9 @@ defmodule StreamDoctor.Server do
   alias StreamDoctor.HLS.Watcher
   alias StreamDoctor.Metric
   alias StreamDoctor.OptionsParser.Input
+  alias StreamDoctor.Probe.Audio.Tone
+  alias StreamDoctor.Probe.Fingerprint
+  alias StreamDoctor.Probe.Video.Bar
   alias StreamDoctor.Restarter
 
   @metrics [
@@ -81,6 +84,9 @@ defmodule StreamDoctor.Server do
       {:ok, _supervisor, pid} = start_child(pipeline)
 
       Process.monitor(pid)
+      %{method: method} = input = Input.summary(parsed)
+      fingerprint = fingerprint(method)
+      broadcast(state.viewers, {:streamer_method, method, fingerprint[:references]})
       broadcast(state.viewers, {:streamer_started, {:watching, started_at}})
 
       {:ok, collector} = Collector.start_link([{Metric.RtmpPublish, []}])
@@ -89,11 +95,12 @@ defmodule StreamDoctor.Server do
       streamer = %{
         pipeline: pid,
         collector: collector,
-        input: Input.summary(parsed),
+        input: input,
         rtmp_url: rtmp_url,
         status: :streaming,
         error: nil,
-        live: false
+        live: false,
+        fingerprint: fingerprint
       }
 
       {:reply, {:ok, streamer_summary(streamer)}, %{state | streamer: streamer}}
@@ -132,6 +139,13 @@ defmodule StreamDoctor.Server do
     {:ok, watcher} = start_child({Watcher, url: hls_url, notify: {self(), id}})
 
     if state.streamer != nil do
+      %{input: %{method: method}, fingerprint: fingerprint} = state.streamer
+
+      Collector.record(
+        collector,
+        {:streamer_method, method, fingerprint[:references]}
+      )
+
       Collector.record(collector, {:streamer_started, :missed})
     end
 
@@ -160,6 +174,7 @@ defmodule StreamDoctor.Server do
 
       viewer ->
         for pid <- [viewer.watcher, viewer.pipeline], pid != nil, do: stop_child(pid)
+        Collector.record(viewer.collector, :stream_ended)
         state = put_in(state.viewers[id].status, :stopped)
         {:reply, {:ok, viewer_summary(state.viewers[id])}, state}
     end
@@ -205,9 +220,29 @@ defmodule StreamDoctor.Server do
   end
 
   @impl true
-  def handle_info({:video_frame_sent, _frame_number, _at} = event, state) do
+  def handle_info({:video_frame_sent, frame_number, _at} = event, state) do
     broadcast(state.viewers, event)
-    {:noreply, state}
+
+    {:noreply,
+     update_fingerprinted(state, fn fingerprint ->
+       update_in(fingerprint.sent.video, &Metric.unwrap(frame_number, &1, Bar.max_frame()))
+     end)}
+  end
+
+  @impl true
+  def handle_info({:video_frame_described, index, thumbnail}, state) do
+    {:noreply, update_fingerprinted(state, &hold(&1, :video, index, thumbnail))}
+  end
+
+  @impl true
+  def handle_info({:audio_symbol_described, index, descriptor}, state) do
+    {:noreply, update_fingerprinted(state, &hold(&1, :audio, index, descriptor))}
+  end
+
+  @impl true
+  def handle_info({:audio_sent, pts}, state) do
+    last_sent_symbol = div(pts, Membrane.Time.milliseconds(Tone.symbol_ms())) - 1
+    {:noreply, update_fingerprinted(state, &put_in(&1.sent.audio, last_sent_symbol))}
   end
 
   @impl true
@@ -315,6 +350,7 @@ defmodule StreamDoctor.Server do
     case Enum.find(state.viewers, fn {_id, viewer} -> viewer.pipeline == pid end) do
       {id, viewer} ->
         stop_child(viewer.watcher)
+        Collector.record(viewer.collector, :stream_ended)
         put_in(state.viewers[id], mark_down(viewer, error))
 
       nil ->
@@ -349,6 +385,51 @@ defmodule StreamDoctor.Server do
       {:error, reason} -> {:error, {:invalid_input, reason}}
     end
   end
+
+  defp update_fingerprinted(
+         %{streamer: %{fingerprint: %{} = fingerprint} = streamer} = state,
+         change
+       ) do
+    %{state | streamer: %{streamer | fingerprint: release(change.(fingerprint))}}
+  end
+
+  defp update_fingerprinted(state, _change), do: state
+
+  defp hold(fingerprint, track, index, descriptor) do
+    update_in(fingerprint.held[track], &(&1 ++ [{index, descriptor}]))
+  end
+
+  defp release(fingerprint) do
+    held =
+      Map.new(fingerprint.held, fn {track, held} ->
+        sent = fingerprint.sent[track]
+
+        {released, held} = releasable(held, sent)
+
+        for {index, descriptor} <- released do
+          :ok = Fingerprint.add_reference(fingerprint.references, track, index, descriptor)
+        end
+
+        {track, held}
+      end)
+
+    %{fingerprint | held: held}
+  end
+
+  defp releasable(held, nil), do: {[], held}
+
+  defp releasable(held, sent),
+    do: Enum.split_while(held, fn {index, _descriptor} -> index <= sent end)
+
+  defp fingerprint(:fingerprint) do
+    %{
+      references: Fingerprint.references(),
+      held: %{video: [], audio: []},
+      sent: %{video: nil, audio: nil}
+    }
+  end
+
+  defp fingerprint(:markers), do: nil
 
   defp broadcast(viewers, event) do
     viewers

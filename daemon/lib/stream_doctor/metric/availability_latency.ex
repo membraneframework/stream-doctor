@@ -3,9 +3,10 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
 
   @moduledoc """
   Measures how long a frame takes to get from the streamer to being downloadable by the viewer, over all samples.
-  Returns a report with two fields:
+  Returns a report with three fields:
     * `latency_ms` - the `min`, `median`, `max`, `avg`, `std_dev` and the #{@evidence} `recent` (oldest first) of all samples, one per segment the playlist was seen to add, each taken on the segment's last decoded frame: from when the streamer sent it to when the playlist listed the segment.
     * `status` - `:waiting` until the first sample is taken, `:measured` from then on, `:not_measured` when using external streamer
+    * `method` - how the frames were numbered: `:markers` or `:fingerprint`
   """
 
   @behaviour StreamDoctor.Metric
@@ -30,7 +31,8 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
       sent: %{},
       chunks: %{},
       listed: %{},
-      last_sent: %{}
+      last_sent: %{},
+      method: :markers
     }
   end
 
@@ -75,6 +77,11 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
   end
 
   @impl true
+  def record({:streamer_method, method, _references}, state) do
+    %{state | method: method}
+  end
+
+  @impl true
   def record(_event_of_another_metric, state) do
     state
   end
@@ -83,6 +90,7 @@ defmodule StreamDoctor.Metric.AvailabilityLatency do
   def report(state) do
     %{
       status: status(state),
+      method: state.method,
       latency_ms:
         Distribution.summary_with_recent(
           state.latencies,

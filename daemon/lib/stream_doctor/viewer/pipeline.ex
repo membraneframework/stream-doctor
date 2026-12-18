@@ -8,6 +8,7 @@ defmodule StreamDoctor.Viewer.Pipeline do
   use Membrane.Pipeline
 
   alias Membrane.{AAC, H264, HTTPAdaptiveStream, RawAudio, RawVideo}
+  alias StreamDoctor.Probe.Fingerprint.Video
 
   @spec start_link(keyword()) :: Membrane.Pipeline.on_start()
   def start_link(opts) do
@@ -110,10 +111,20 @@ defmodule StreamDoctor.Viewer.Pipeline do
   defp report_picture(buffer, %RawVideo{width: width, height: height}, collector) do
     black? = StreamDoctor.Native.video_black?(buffer.payload, width, height)
     StreamDoctor.Collector.record(collector, {:video_picture_received, black?, buffer.pts})
+
+    if StreamDoctor.Collector.method(collector) == :fingerprint do
+      thumbnail = Video.describe(buffer.payload, width, height)
+      StreamDoctor.Collector.record(collector, {:video_frame_observed, thumbnail, buffer.pts})
+    end
   end
 
   defp report_samples(buffer, collector) do
     silent? = StreamDoctor.Metric.Content.silent?(buffer.payload)
     StreamDoctor.Collector.record(collector, {:audio_samples_received, silent?, buffer.pts})
+
+    StreamDoctor.Collector.record(
+      collector,
+      {:audio_samples_observed, buffer.payload, buffer.pts}
+    )
   end
 end

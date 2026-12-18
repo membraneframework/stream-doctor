@@ -108,6 +108,7 @@ defmodule StreamDoctor.MixProject do
       {:plug, "~> 1.16"},
       {:bandit, "~> 1.5"},
       {:membrane_realtimer_plugin, "~> 0.11.1"},
+      {:membrane_tee_plugin, "~> 0.12.0"},
       {:membrane_rtmp_plugin, "~> 0.29.6", override: true},
       {:membrane_h26x_plugin, "~> 0.12.1", override: true},
       {:membrane_h264_ffmpeg_plugin, "~> 0.32"},
