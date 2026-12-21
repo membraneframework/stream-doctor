@@ -30,10 +30,10 @@ expect(Math.abs(metrics.desync.audio_ahead_ms.median)).toBeLessThan(50);
 expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
 ```
 
-> **Early preview.** The planned scope is in
-> [issue #1](https://github.com/membraneframework/stream-doctor/issues/1),
-> feedback is welcome in
-> [discussion #16](https://github.com/membraneframework/stream-doctor/discussions/16).
+What is planned is in the
+[Backlog milestone](https://github.com/membraneframework/stream-doctor/milestone/2).
+Feedback is welcome in
+[discussion #16](https://github.com/membraneframework/stream-doctor/discussions/16).
 
 ## What it measures
 
