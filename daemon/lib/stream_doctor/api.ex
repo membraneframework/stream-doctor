@@ -2,10 +2,10 @@ defmodule StreamDoctor.Api do
   @moduledoc """
   JSON API, listens on `STREAM_DOCTOR_HOST` (default 127.0.0.1) and `PORT` (default 4040).
 
-    * `POST/GET/DELETE /streamer` - `{"input", "rtmp_url"}`
+    * `POST/GET/DELETE /streamer` - `{"input", "rtmp_url"}`, multipart with a `file` part for a file input
     * `POST /viewers` - `{"hls_url"}`, optionally `"external_streamer"` (boolean)
     * `GET/DELETE /viewers/:id`
-    * `POST /files` - `{"input"}`, responds with a marked MP4
+    * `POST /files` - `{"input"}` (or multipart like `/streamer`), responds with a marked MP4
     * `POST /viewers/:id/player_marker` - `{"track", "number", "media_time_ms"}`, optionally `"at_ms"`
     * `GET /status`
   """
@@ -14,14 +14,21 @@ defmodule StreamDoctor.Api do
 
   alias StreamDoctor.Server
 
+  @max_upload_bytes Application.compile_env!(:stream_doctor, :max_upload_bytes)
+
   plug(:match)
-  plug(Plug.Parsers, parsers: [:json], json_decoder: JSON)
+
+  plug(Plug.Parsers,
+    parsers: [:json, {:multipart, length: @max_upload_bytes}],
+    json_decoder: JSON
+  )
+
   plug(:dispatch)
 
   post "/streamer" do
-    case conn.body_params do
-      %{"input" => input, "rtmp_url" => rtmp_url} ->
-        case Server.start_streamer(input, rtmp_url) do
+    case input_params(conn) do
+      {:ok, %{"input" => input, "rtmp_url" => rtmp_url}, upload} ->
+        case Server.start_streamer(input, rtmp_url, upload) do
           {:ok, streamer} ->
             send_json(conn, 201, streamer)
 
@@ -31,6 +38,9 @@ defmodule StreamDoctor.Api do
           {:error, {:invalid_input, reason}} ->
             send_json(conn, 400, %{error: reason})
         end
+
+      {:error, reason} ->
+        send_json(conn, 400, %{error: reason})
 
       _params ->
         send_json(conn, 400, %{error: ~s(expected body {"input": {...}, "rtmp_url": "..."})})
@@ -83,12 +93,12 @@ defmodule StreamDoctor.Api do
   end
 
   post "/files" do
-    case conn.body_params do
-      %{"input" => input} ->
+    case input_params(conn) do
+      {:ok, %{"input" => input}, upload} ->
         path = Path.join(System.tmp_dir!(), "stream_doctor-#{UUID.uuid4()}.mp4")
 
         try do
-          case Server.write_file(input, path) do
+          case Server.write_file(input, path, upload) do
             :ok ->
               conn |> put_resp_content_type("video/mp4", nil) |> send_file(200, path)
 
@@ -104,6 +114,9 @@ defmodule StreamDoctor.Api do
         after
           File.rm(path)
         end
+
+      {:error, reason} ->
+        send_json(conn, 400, %{error: reason})
 
       _params ->
         send_json(conn, 400, %{error: ~s(expected body {"input": {...}})})
@@ -138,6 +151,18 @@ defmodule StreamDoctor.Api do
   match _ do
     send_json(conn, 404, %{error: "no such endpoint"})
   end
+
+  defp input_params(%{body_params: %{"input" => input} = params}) when is_binary(input) do
+    case JSON.decode(input) do
+      {:ok, decoded} -> {:ok, %{params | "input" => decoded}, upload_path(params)}
+      {:error, _reason} -> {:error, "input is not valid JSON"}
+    end
+  end
+
+  defp input_params(%{body_params: params}), do: {:ok, params, upload_path(params)}
+
+  defp upload_path(%{"file" => %Plug.Upload{path: path}}), do: path
+  defp upload_path(_params), do: nil
 
   defp viewers_body_error do
     %{

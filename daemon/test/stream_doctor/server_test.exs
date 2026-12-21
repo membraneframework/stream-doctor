@@ -61,19 +61,23 @@ defmodule StreamDoctor.ServerTest do
     assert reason =~ "duration"
   end
 
-  test "writing a file from one that does not exist is refused" do
+  test "writing a file from one that was not uploaded is refused" do
     assert {:error, {:invalid_input, reason}} =
-             Server.write_file(%{"file" => "test/fixtures/mp4/missing.mp4"}, "never.mp4")
+             Server.write_file(%{"file" => "clip.mp4"}, "never.mp4")
 
-    assert reason =~ "does not exist"
+    assert reason =~ "multipart"
   end
 
   # ffmpeg -f lavfi -i testsrc=d=1:s=64x64:r=5 -map 0 -map 0 -c:v libx264 -pix_fmt yuv420p two_videos.mp4
   @tag :tmp_dir
   test "writing a file from one with two video tracks is refused", %{tmp_dir: dir} do
-    input = %{"file" => "test/fixtures/mp4/two_videos.mp4"}
+    assert {:error, {:invalid_input, reason}} =
+             Server.write_file(
+               %{"file" => "two_videos.mp4"},
+               Path.join(dir, "t.mp4"),
+               "test/fixtures/mp4/two_videos.mp4"
+             )
 
-    assert {:error, {:invalid_input, reason}} = Server.write_file(input, Path.join(dir, "t.mp4"))
     assert reason =~ "more than one"
   end
 
@@ -81,7 +85,11 @@ defmodule StreamDoctor.ServerTest do
   @tag :tmp_dir
   test "writing a file from one with an unsupported track is refused", %{tmp_dir: dir} do
     assert {:error, {:invalid_input, reason}} =
-             Server.write_file(%{"file" => "test/fixtures/mp4/opus.mp4"}, Path.join(dir, "o.mp4"))
+             Server.write_file(
+               %{"file" => "opus.mp4"},
+               Path.join(dir, "o.mp4"),
+               "test/fixtures/mp4/opus.mp4"
+             )
 
     assert reason =~ "track"
   end
@@ -130,6 +138,21 @@ defmodule StreamDoctor.ServerTest do
 
     assert :ok = Server.write_file(%{"synthetic" => synthetic}, path)
     assert File.stat!(path).size > 0
+  end
+
+  test "a file input without an upload is refused" do
+    assert {:error, {:invalid_input, ~s(input.file is sent as a multipart "file" part)}} =
+             Server.start_streamer(%{"file" => "clip.mp4"}, "rtmp://localhost:1/live/key")
+  end
+
+  test "a streamer's upload is deleted once the pipeline stops" do
+    upload = Plug.Upload.random_file!("clip")
+
+    assert {:ok, _streamer} =
+             Server.start_streamer(%{"file" => "clip.mp4"}, "rtmp://localhost:1/live/key", upload)
+
+    Server.stop_streamer()
+    wait_until(fn -> not File.exists?(upload) end)
   end
 
   defp wait_until(condition, attempts \\ 100) do

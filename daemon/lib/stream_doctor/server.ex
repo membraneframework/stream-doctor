@@ -28,17 +28,18 @@ defmodule StreamDoctor.Server do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end
 
-  @spec start_streamer(term(), String.t()) ::
+  @spec start_streamer(term(), String.t(), Path.t() | nil) ::
           {:ok, map()} | {:error, :already_streaming | {:invalid_input, String.t()}}
-  def start_streamer(input, rtmp_url) do
-    GenServer.call(__MODULE__, {:start_streamer, input, rtmp_url})
+  def start_streamer(input, rtmp_url, upload \\ nil) do
+    GenServer.call(__MODULE__, {:start_streamer, input, rtmp_url, upload})
   end
 
-  @spec write_file(term(), String.t()) ::
+  @spec write_file(term(), String.t(), Path.t() | nil) ::
           :ok | {:error, {:invalid_input, String.t()} | :too_many_files | String.t()}
-  def write_file(input, path) do
+  def write_file(input, path, upload \\ nil) do
     with {:ok, parsed} <- parse_file_input(input),
-         {:ok, supervisor, pid} <- start_file_job(input: parsed, path: path) do
+         {:ok, source} <- source(parsed, upload),
+         {:ok, supervisor, pid} <- start_file_job(input: source, path: path) do
       job = Process.monitor(supervisor)
       ref = Process.monitor(pid)
       timeout = Application.fetch_env!(:stream_doctor, :file_timeout_ms)
@@ -107,17 +108,19 @@ defmodule StreamDoctor.Server do
   end
 
   @impl true
-  def handle_call({:start_streamer, input, rtmp_url}, _from, state) do
+  def handle_call({:start_streamer, input, rtmp_url, upload}, {caller, _tag}, state) do
     with :ok <- idle(state),
-         {:ok, parsed} <- parse_input(input) do
+         {:ok, parsed} <- parse_input(input),
+         {:ok, source} <- source(parsed, upload) do
       if state.streamer, do: GenServer.stop(state.streamer.collector)
 
       started_at = Metric.now_ms()
 
       pipeline =
-        {StreamDoctor.Streamer.Pipeline, input: parsed, rtmp_url: rtmp_url, on_live: self()}
+        {StreamDoctor.Streamer.Pipeline, input: source, rtmp_url: rtmp_url, on_live: self()}
 
       {:ok, _supervisor, pid} = start_child(pipeline)
+      if upload, do: Plug.Upload.give_away(upload, pid, caller)
 
       Process.monitor(pid)
       broadcast(state.viewers, {:streamer_started, {:watching, started_at}})
@@ -410,15 +413,17 @@ defmodule StreamDoctor.Server do
     end
   end
 
+  defp source({:file, _name}, nil) do
+    {:error, {:invalid_input, ~s(input.file is sent as a multipart "file" part)}}
+  end
+
+  defp source({:file, _name}, upload), do: {:ok, {:file, upload}}
+  defp source(synthetic, _upload), do: {:ok, synthetic}
+
   defp parse_file_input(input) do
     case parse_input(input) do
       {:ok, {:synthetic, %{duration: nil}}} ->
         {:error, {:invalid_input, "synthetic.duration is required to write a file"}}
-
-      {:ok, {:file, path}} = parsed ->
-        if File.regular?(path),
-          do: parsed,
-          else: {:error, {:invalid_input, "input.file #{path} does not exist"}}
 
       result ->
         result
