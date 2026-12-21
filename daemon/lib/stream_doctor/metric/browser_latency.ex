@@ -3,10 +3,9 @@ defmodule StreamDoctor.Metric.BrowserLatency do
 
   @moduledoc """
   Measures how long a frame takes to get from the streamer to being shown in the browser, over all samples.
-  Returns a report with three fields:
-    * `latency_ms` - the `min`, `median`, `max`, `avg` and `std_dev` of all samples, one per frame the browser reported: from when the streamer sent the frame to when the browser expected to display it.
-    * `recent_samples_ms` - the #{@evidence} newest samples, oldest first
-    * `status` - `:waiting` until the first sample is taken, `:measured` from then on
+  Returns a report with two fields:
+    * `latency_ms` - the `min`, `median`, `max`, `avg`, `std_dev` and the #{@evidence} `recent` (oldest first) of all samples, one per frame the browser reported: from when the streamer sent it to when the browser expected to show it.
+    * `status` - `:waiting` until the first sample is taken, `:measured` from then on, `:not_measured` when using external streamer
   """
 
   @behaviour StreamDoctor.Metric
@@ -14,7 +13,6 @@ defmodule StreamDoctor.Metric.BrowserLatency do
   alias StreamDoctor.Metric.Distribution
   alias StreamDoctor.Probe.Video.Bar
 
-  # < Bar.max_frame()
   @sent_window 10_000
 
   @impl true
@@ -23,12 +21,18 @@ defmodule StreamDoctor.Metric.BrowserLatency do
   end
 
   @impl true
-  def new(_opts) do
+  def new(opts) do
     %{
+      status: if(Keyword.get(opts, :external_streamer, false), do: :not_measured, else: :waiting),
       latencies: Distribution.new(),
       samples: [],
       sent: %{}
     }
+  end
+
+  @impl true
+  def record(_event, %{status: :not_measured} = state) do
+    state
   end
 
   @impl true
@@ -39,38 +43,33 @@ defmodule StreamDoctor.Metric.BrowserLatency do
 
   @impl true
   def record({:browser_frame_shown, number, at}, state) do
-    {sent_at, sent} = Map.pop(state.sent, number)
-
-    # `nil` can happen in 4 cases:
-    # 1. A previous `:browser_frame_shown` event used up the timestamp, and is more accurate
-    # 2. Decoding produced wrong marker
-    # 3. Viewer joined mid-stream
-    # 4. Latency was big enough to dupe the `@sent_window`
-    case sent_at do
-      nil ->
+    case Map.pop(state.sent, number) do
+      {nil, _sent} ->
         state
 
-      sent_at ->
+      {sent_at, sent} ->
         sample = at - sent_at
 
         %{
           state
-          | sent: sent,
-            samples: [sample | state.samples] |> Enum.take(@evidence),
+          | status: :measured,
+            sent: sent,
+            samples: Enum.take([sample | state.samples], @evidence),
             latencies: Distribution.add(state.latencies, sample)
         }
     end
   end
 
   @impl true
-  def record(_event_of_another_metric, state), do: state
+  def record(_event_of_another_metric, state) do
+    state
+  end
 
   @impl true
   def report(state) do
     %{
-      status: if(state.samples == [], do: :waiting, else: :measured),
-      latency_ms: Distribution.summary(state.latencies),
-      recent_samples_ms: Enum.reverse(state.samples)
+      status: state.status,
+      latency_ms: Distribution.summary_with_recent(state.latencies, Enum.reverse(state.samples))
     }
   end
 end

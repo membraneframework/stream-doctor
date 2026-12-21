@@ -2,13 +2,12 @@ pub mod bar;
 pub mod picture;
 pub mod tone;
 use bitvec::prelude::*;
-use thiserror::Error;
 
-#[derive(Debug, PartialEq, Error)]
+#[derive(Debug, PartialEq)]
 pub enum DecodingError {
-    #[error("there is no marker in this frame")]
+    /// There is no marker in this frame
     MarkersNotFound,
-    #[error("marker parity does not match, the frame is probably damaged")]
+    /// There is a marker, but the parity bit does not match. The frame is probably damaged.
     ParityMismatch,
     /// There is a marker, but no symbol number fits its tones clearly better than the rest.
     AmbiguousSymbol,

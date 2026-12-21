@@ -91,15 +91,9 @@ defmodule StreamDoctor.Server do
     GenServer.call(__MODULE__, {:viewer, id})
   end
 
-  @spec browser_frame({String.t(), non_neg_integer(), integer()}) :: :ok | {:error, :not_found}
-  def browser_frame(info) do
-    GenServer.call(__MODULE__, {:browser_frame, info})
-  end
-
-  @spec browser_marker({String.t(), :video | :audio, non_neg_integer(), number()}) ::
-          :ok | {:error, :not_found}
-  def browser_marker(info) do
-    GenServer.call(__MODULE__, {:browser_marker, info})
+  @spec browser_event(String.t(), Metric.event()) :: :ok | {:error, :not_found}
+  def browser_event(id, event) do
+    GenServer.call(__MODULE__, {:browser_event, id, event})
   end
 
   @spec status() :: map()
@@ -219,27 +213,12 @@ defmodule StreamDoctor.Server do
   end
 
   @impl true
-  def handle_call({:browser_frame, {id, frame_number, at_ms}}, _from, state) do
-    at_ms = at_ms - (System.os_time(:millisecond) - System.monotonic_time(:millisecond))
-
+  def handle_call({:browser_event, id, event}, _from, state) do
     case state.viewers[id] do
       nil ->
         {:reply, {:error, :not_found}, state}
 
       viewer ->
-        Collector.record(viewer.collector, {:browser_frame_shown, frame_number, at_ms})
-        {:reply, :ok, state}
-    end
-  end
-
-  @impl true
-  def handle_call({:browser_marker, {id, track, number, media_time_ms}}, _from, state) do
-    case state.viewers[id] do
-      nil ->
-        {:reply, {:error, :not_found}, state}
-
-      viewer ->
-        event = {:browser_marker_played, track, number, media_time_ms}
         Collector.record(viewer.collector, event)
         {:reply, :ok, state}
     end

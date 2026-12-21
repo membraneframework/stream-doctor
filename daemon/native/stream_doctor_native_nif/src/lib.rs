@@ -68,9 +68,7 @@ fn bar_encode<'a>(
 
 #[rustler::nif(schedule = "DirtyCpu")]
 fn bar_decode(bar: &BarResource, payload: Binary) -> Result<u32, Atom> {
-    bar.0
-        .decode_i420(payload.as_slice())
-        .map_err(decoding_error)
+    bar.0.decode(payload.as_slice()).map_err(decoding_error)
 }
 
 #[rustler::nif]
