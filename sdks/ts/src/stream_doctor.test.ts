@@ -253,3 +253,31 @@ test("a viewer reports what the playlist declares about the stream", async () =>
     { type: "audio", codec: "aac", profile: "LC", level: null },
   ]);
 });
+
+test("watch reports the frames a page shows and serves it the browser SDK", async () => {
+  const s = await session({ daemonUrl: url });
+  const viewer = await s.addViewer("http://host/index.m3u8");
+  routes[`POST /viewers/${viewer.id}/player_frame`] = () => ({});
+  const exposed: Record<string, (...args: any[]) => unknown> = {};
+  let served = "";
+  const page = {
+    exposeFunction: async (name: string, callback: (...args: any[]) => unknown) => {
+      exposed[name] = callback;
+    },
+    route: async (_url: string, handler: (route: any) => unknown) =>
+      handler({
+        request: () => ({ url: () => "http://player/__stream_doctor__/src/browser.ts" }),
+        fulfill: ({ path }: { path: string }) => (served = path),
+      }),
+  };
+  await viewer.watch({ page: () => page, evaluate: async () => {} });
+
+  requests = [];
+  await exposed.streamDoctorFrame(7, 1000);
+  assert.deepEqual(requests[0], {
+    method: "POST",
+    path: `/viewers/${viewer.id}/player_frame`,
+    body: { frame_number: 7, at_ms: 1000 },
+  });
+  assert.ok(fs.existsSync(served));
+});
