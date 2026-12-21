@@ -517,46 +517,46 @@ defmodule StreamDoctor.MetricTest do
     end
   end
 
-  describe "BrowserLatency" do
-    defp browser_latency(events) do
-      Metric.BrowserLatency.report(run(Metric.BrowserLatency, [], events))
+  describe "PlayerLatency" do
+    defp player_latency(events) do
+      Metric.PlayerLatency.report(run(Metric.PlayerLatency, [], events))
     end
 
-    test "a frame is measured from when it was sent to when the browser showed it" do
-      events = [{:video_frame_sent, 1, 1000}, {:browser_frame_shown, 1, 2717}]
+    test "a frame is measured from when it was sent to when the player showed it" do
+      events = [{:video_frame_sent, 1, 1000}, {:player_frame_shown, 1, 2717}]
 
       assert %{status: :measured, latency_ms: %{median: 1717, recent: [1717]}} =
-               browser_latency(events)
+               player_latency(events)
     end
 
-    test "a sent frame the browser has not shown yields no sample" do
-      assert browser_latency([{:video_frame_sent, 1, 1000}]) ==
+    test "a sent frame the player has not shown yields no sample" do
+      assert player_latency([{:video_frame_sent, 1, 1000}]) ==
                %{status: :waiting, latency_ms: nil}
     end
 
     test "a frame shown again is measured only the first time" do
       events = [
         {:video_frame_sent, 1, 1000},
-        {:browser_frame_shown, 1, 2717},
-        {:browser_frame_shown, 1, 2750}
+        {:player_frame_shown, 1, 2717},
+        {:player_frame_shown, 1, 2750}
       ]
 
-      assert %{latency_ms: %{recent: [1717]}} = browser_latency(events)
+      assert %{latency_ms: %{recent: [1717]}} = player_latency(events)
     end
   end
 
-  describe "BrowserDesync" do
+  describe "PlayerDesync" do
     test "audio played 40 ms late is 40 ms behind, joining mid-stream past the symbol wrap" do
       events =
         Enum.flat_map(0..99, fn i ->
           [
-            {:browser_marker_played, :video, 5000 + i, (5000 + i) * 1000 / 30},
-            {:browser_marker_played, :audio,
+            {:player_marker_played, :video, 5000 + i, (5000 + i) * 1000 / 30},
+            {:player_marker_played, :audio,
              rem(1852 + i, StreamDoctor.Probe.Audio.Tone.max_symbol()), (1852 + i) * 90 + 40.4}
           ]
         end)
 
-      report = Metric.BrowserDesync.report(run(Metric.BrowserDesync, [], events))
+      report = Metric.PlayerDesync.report(run(Metric.PlayerDesync, [], events))
       assert %{status: :measured, audio_ahead_ms: %{median: -40}} = report
     end
   end

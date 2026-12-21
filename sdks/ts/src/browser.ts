@@ -98,9 +98,9 @@ async function listen(
 }
 
 /**
- * Calls `onFrameDecoded` with the arguments of `Viewer.browserFrame` for every marked frame `video`
+ * Calls `onFrameDecoded` with the arguments of `Viewer.playerFrame` for every marked frame `video`
  * shows, until the returned function is called. `onMarkerPlayed` gets the arguments of
- * `Viewer.browserMarker` and needs a secure context and an unmuted `video` that may play without a
+ * `Viewer.playerMarker` and needs a secure context and an unmuted `video` that may play without a
  * user gesture.
  */
 export function watch(

@@ -13,8 +13,8 @@ defmodule StreamDoctor.Server do
   alias StreamDoctor.Restarter
 
   @metrics [
-    Metric.BrowserLatency,
-    Metric.BrowserDesync,
+    Metric.PlayerLatency,
+    Metric.PlayerDesync,
     Metric.Desync,
     Metric.TimeToFirstFrame,
     Metric.FrameSequence,
@@ -59,9 +59,9 @@ defmodule StreamDoctor.Server do
     GenServer.call(__MODULE__, {:viewer, id})
   end
 
-  @spec browser_event(String.t(), Metric.event()) :: :ok | {:error, :not_found}
-  def browser_event(id, event) do
-    GenServer.call(__MODULE__, {:browser_event, id, event})
+  @spec player_event(String.t(), Metric.event()) :: :ok | {:error, :not_found}
+  def player_event(id, event) do
+    GenServer.call(__MODULE__, {:player_event, id, event})
   end
 
   @spec status() :: map()
@@ -181,7 +181,7 @@ defmodule StreamDoctor.Server do
   end
 
   @impl true
-  def handle_call({:browser_event, id, event}, _from, state) do
+  def handle_call({:player_event, id, event}, _from, state) do
     case state.viewers[id] do
       nil ->
         {:reply, {:error, :not_found}, state}

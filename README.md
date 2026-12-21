@@ -151,7 +151,7 @@ ship one, so bring any short file with both audio and video.
 
 To measure how long frames take from the streamer to being shown in a
 browser, call `watch` from `stream-doctor/browser` in the page and pass what
-it reports to `viewer.browserFrame`.
+it reports to `viewer.playerFrame`.
 
 `session()` spawns the daemon bundled with the npm package on a free port,
 `session({ port })` picks the port and `session({ binary })` the executable.

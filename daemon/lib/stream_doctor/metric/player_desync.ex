@@ -1,6 +1,6 @@
-defmodule StreamDoctor.Metric.BrowserDesync do
+defmodule StreamDoctor.Metric.PlayerDesync do
   @moduledoc """
-  `StreamDoctor.Metric.Desync` over the media times at which a browser played the markers.
+  `StreamDoctor.Metric.Desync` over the media times at which a player played the markers.
   """
 
   @behaviour StreamDoctor.Metric
@@ -11,14 +11,14 @@ defmodule StreamDoctor.Metric.BrowserDesync do
 
   @impl true
   def name do
-    :browser_desync
+    :player_desync
   end
 
   @impl true
   defdelegate new(opts), to: Desync
 
   @impl true
-  def record({:browser_marker_played, track, number, media_time_ms}, state) do
+  def record({:player_marker_played, track, number, media_time_ms}, state) do
     pts = round(media_time_ms * Membrane.Time.millisecond())
     Desync.record({@events[track], number, pts}, state)
   end
