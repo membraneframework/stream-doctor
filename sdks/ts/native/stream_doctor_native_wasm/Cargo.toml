@@ -8,4 +8,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 wasm-bindgen = "=0.2.126"
-stream_doctor_native = { path = "../../stream_doctor_native" }
+stream_doctor_native = { path = "../../../../stream_doctor_native" }
