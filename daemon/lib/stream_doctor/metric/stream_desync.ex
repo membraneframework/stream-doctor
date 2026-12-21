@@ -1,4 +1,4 @@
-defmodule StreamDoctor.Metric.Desync do
+defmodule StreamDoctor.Metric.StreamDesync do
   @moduledoc """
   Measures A/V desync the way a pts-syncing player would see it:
 
@@ -18,7 +18,7 @@ defmodule StreamDoctor.Metric.Desync do
 
   @impl true
   def name do
-    :desync
+    :stream_desync
   end
 
   @impl true
