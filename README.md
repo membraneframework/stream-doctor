@@ -149,9 +149,9 @@ ship one, so bring any short file with both audio and video.
 `examples/buggy_infra.sh` is the same pipeline with the audio delayed by
 500 ms, which the check should catch.
 
-To measure how long frames take from the streamer to being shown in a
-browser, call `watch` from `stream-doctor/browser` in the page and pass what
-it reports to `viewer.playerFrame`.
+[`examples/player_latency.ts`](examples/player_latency.ts) measures how long
+frames take from the streamer to being shown in a browser. It needs Google
+Chrome and Playwright (`npm i playwright`).
 
 `session()` spawns the daemon bundled with the npm package on a free port,
 `session({ port })` picks the port and `session({ binary })` the executable.
