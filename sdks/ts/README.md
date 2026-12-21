@@ -1,7 +1,7 @@
 # stream-doctor
 
-Playwright for your video pipeline: publish a marked RTMP stream into your
-pipeline, watch the HLS output and assert on the metrics.
+Playwright for your video pipeline: publish a marked stream into your
+pipeline, watch what comes out and assert on the metrics.
 
 ```sh
 npm install stream-doctor@alpha

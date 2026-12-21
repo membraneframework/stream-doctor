@@ -1,7 +1,7 @@
 # stream-doctor
 
-**Playwright for your video pipeline.** stream-doctor publishes a marked RTMP
-stream into your pipeline, watches the HLS output and reports metrics you can
+**Playwright for your video pipeline.** stream-doctor publishes a marked
+stream into your pipeline, watches what comes out and reports metrics you can
 assert on. Regressions in sync, latency or frame delivery then fail in CI
 instead of waiting for a manual check before a release.
 
@@ -30,27 +30,24 @@ expect(Math.abs(metrics.desync.audio_ahead_ms.median)).toBeLessThan(50);
 expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
 ```
 
-What is planned is in the
+Today it takes RTMP in and HLS out. What is planned is in the
 [Backlog milestone](https://github.com/membraneframework/stream-doctor/milestone/2).
-Feedback is welcome in
+Tell us how you test your pipelines today in
 [discussion #16](https://github.com/membraneframework/stream-doctor/discussions/16).
 
 ## What it measures
 
-| Metric | What it catches |
-|---|---|
-| `desync` | Audio and video out of sync |
-| `frame_sequence` | Video or audio frames missing, duplicated or reordered |
-| `time_to_first_frame` | A slow start, from the streamer starting to the playlist listing its first segment |
-| `availability_latency` | A long delay between sending a frame and the playlist listing its segment |
-| `playlist_age` | A playlist that stops getting new segments |
-| `playlist_requests` | Playlist reloads that fail, time out or respond slowly |
-| `content` | A black picture or silent audio |
-| `rtmp_publish` | An ingest that refuses or drops the RTMP publish |
-
-`rtmp_publish` comes from `streamer.status()`, the rest from each viewer. A
-viewer also reports the playlist's variants and their tracks, under `playlist`
-in `viewer.status()`.
+| Report | From | What it shows |
+|---|---|---|
+| `desync` | Viewer | Audio and video out of sync |
+| `frame_sequence` | Viewer | Video or audio frames missing, duplicated or reordered |
+| `time_to_first_frame` | Viewer | A slow start, from the streamer starting to the playlist listing its first segment |
+| `availability_latency` | Viewer | A long delay between sending a frame and the playlist listing its segment |
+| `playlist_age` | Viewer | A playlist that stops getting new segments |
+| `playlist_requests` | Viewer | Playlist reloads that fail, time out or respond slowly |
+| `content` | Viewer | A black picture or silent audio |
+| `playlist` | Viewer | The playlist's variants and their tracks, in `viewer.status()` |
+| `rtmp_publish` | Streamer | An ingest that refuses or drops the RTMP publish, in `streamer.status()` |
 
 <details>
 <summary>The viewer metrics from the frame dropping run above</summary>
@@ -159,9 +156,10 @@ Each `events` list keeps the 10 newest. An audio frame is one 30 ms marker.
 
 ```mermaid
 flowchart LR
-  S[streamer] -- "RTMP, marked audio and video" --> P[your pipeline]
-  P -- HLS --> V[viewers]
-  V --> M[metrics]
+  S[Streamer] -- marked audio and video --> P[Your pipeline]
+  P --> V[Viewers]
+  S -.-> M([Metrics])
+  V -.-> M
 ```
 
 The stream carries markers in both audio and video that identify each moment
