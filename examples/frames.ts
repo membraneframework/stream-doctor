@@ -27,5 +27,6 @@ test("no video frames are missing", async () => {
 
   await streamer.stop();
   const metrics = await viewer.stop();
+  assert.equal(metrics.frame_sequence?.status, "measured");
   assert.equal(metrics.frame_sequence?.video.missing.total_count, 0);
 });

@@ -118,8 +118,13 @@ jobs:
           node examples/frames.ts
           node examples/desync.ts
           kill $infra
+          wait $infra || true
       - name: Fail against the pipeline that drops frames
         run: |
           examples/dropping_infra.sh &
           curl -s --retry 10 --retry-connrefused -o /dev/null http://127.0.0.1:8123/
-          ! node examples/frames.ts
+          status=0
+          node examples/frames.ts > frames.log || status=$?
+          cat frames.log
+          test $status -ne 0
+          grep -q 'Video frames: [1-9][0-9]* missing' frames.log
