@@ -1,10 +1,10 @@
-defmodule StreamDoctor.Metric.BrowserLatency do
+defmodule StreamDoctor.Metric.PlayerLatency do
   @evidence 10
 
   @moduledoc """
-  Measures how long a frame takes to get from the streamer to being shown in the browser, over all samples.
+  Measures how long a frame takes to get from the streamer to being shown in the player, over all samples.
   Returns a report with two fields:
-    * `latency_ms` - the `min`, `median`, `max`, `avg`, `std_dev` and the #{@evidence} `recent` (oldest first) of all samples, one per frame the browser reported: from when the streamer sent it to when the browser expected to show it.
+    * `latency_ms` - the `min`, `median`, `max`, `avg`, `std_dev` and the #{@evidence} `recent` (oldest first) of all samples, one per frame the player reported: from when the streamer sent it to when the player expected to show it.
     * `status` - `:waiting` until the first sample is taken, `:measured` from then on, `:not_measured` when using external streamer
   """
 
@@ -17,7 +17,7 @@ defmodule StreamDoctor.Metric.BrowserLatency do
 
   @impl true
   def name do
-    :browser_latency
+    :player_latency
   end
 
   @impl true
@@ -42,7 +42,7 @@ defmodule StreamDoctor.Metric.BrowserLatency do
   end
 
   @impl true
-  def record({:browser_frame_shown, number, at}, state) do
+  def record({:player_frame_shown, number, at}, state) do
     case Map.pop(state.sent, number) do
       {nil, _sent} ->
         state

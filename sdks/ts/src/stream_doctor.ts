@@ -117,8 +117,8 @@ export interface StreamerStatus {
   metrics: { rtmp_publish?: RtmpPublish; error?: string };
 }
 
-/** Time from the streamer sending a frame to the browser showing it. */
-export interface BrowserLatency {
+/** Time from the streamer sending a frame to the player showing it. */
+export interface PlayerLatency {
   status: StreamerDependentMetricStatus;
   latency_ms: Distribution | null;
 }
@@ -228,8 +228,8 @@ export interface Content {
 
 /** Metrics collected by a viewer. */
 export interface Metrics {
-  browser_latency?: BrowserLatency;
-  browser_desync?: Desync;
+  player_latency?: PlayerLatency;
+  player_desync?: Desync;
   desync?: Desync;
   time_to_first_frame?: TimeToFirstFrame;
   frame_sequence?: FrameSequence;
@@ -491,25 +491,21 @@ class Viewer {
     return metrics;
   }
 
-  /** Reports that a browser showed frame `frameNumber` at `atMs` (Unix epoch milliseconds), for the `browser_latency` metric. */
-  async browserFrame(frameNumber: number, atMs: number): Promise<void> {
+  /** Reports that a player showed frame `frameNumber` at `atMs` (Unix epoch milliseconds), for the `player_latency` metric. */
+  async playerFrame(frameNumber: number, atMs: number): Promise<void> {
     await api(
       "POST",
-      `/viewers/${this.id}/browser_frame`,
+      `/viewers/${this.id}/player_frame`,
       { frame_number: frameNumber, at_ms: atMs },
       this.daemonUrl
     );
   }
 
-  /** Reports that a browser played video frame or audio symbol `number` at `mediaTimeMs` of its media timeline, for the `browser_desync` metric. */
-  async browserMarker(
-    track: "video" | "audio",
-    number: number,
-    mediaTimeMs: number
-  ): Promise<void> {
+  /** Reports that a player played video frame or audio symbol `number` at `mediaTimeMs` of its media timeline, for the `player_desync` metric. */
+  async playerMarker(track: "video" | "audio", number: number, mediaTimeMs: number): Promise<void> {
     await api(
       "POST",
-      `/viewers/${this.id}/browser_marker`,
+      `/viewers/${this.id}/player_marker`,
       { track, number, media_time_ms: mediaTimeMs },
       this.daemonUrl
     );

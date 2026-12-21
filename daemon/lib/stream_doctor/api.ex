@@ -6,8 +6,8 @@ defmodule StreamDoctor.Api do
     * `POST /viewers` - `{"hls_url"}`, optionally `"external_streamer"` (boolean)
     * `GET/DELETE /viewers/:id`
     * `POST /files` - `{"input"}`, responds with a marked MP4
-    * `POST /viewers/:id/browser_frame` - `{"frame_number", "at_ms"}`
-    * `POST /viewers/:id/browser_marker` - `{"track", "number", "media_time_ms"}`
+    * `POST /viewers/:id/player_frame` - `{"frame_number", "at_ms"}`
+    * `POST /viewers/:id/player_marker` - `{"track", "number", "media_time_ms"}`
     * `GET /status`
   """
 
@@ -111,12 +111,12 @@ defmodule StreamDoctor.Api do
     end
   end
 
-  post "/viewers/:id/browser_frame" do
+  post "/viewers/:id/player_frame" do
     with %{"frame_number" => frame_number, "at_ms" => at_ms}
          when is_integer(frame_number) and frame_number >= 0 and is_integer(at_ms) <-
            conn.body_params,
          at_ms = at_ms - System.os_time(:millisecond) + StreamDoctor.Metric.now_ms(),
-         :ok <- Server.browser_event(id, {:browser_frame_shown, frame_number, at_ms}) do
+         :ok <- Server.player_event(id, {:player_frame_shown, frame_number, at_ms}) do
       send_json(conn, 202, %{})
     else
       {:error, :not_found} ->
@@ -129,12 +129,12 @@ defmodule StreamDoctor.Api do
     end
   end
 
-  post "/viewers/:id/browser_marker" do
+  post "/viewers/:id/player_marker" do
     with %{"track" => track, "number" => number, "media_time_ms" => media_time_ms}
          when track in ["video", "audio"] and is_integer(number) and number >= 0 and
                 is_number(media_time_ms) <- conn.body_params,
-         event = {:browser_marker_played, String.to_atom(track), number, media_time_ms},
-         :ok <- Server.browser_event(id, event) do
+         event = {:player_marker_played, String.to_atom(track), number, media_time_ms},
+         :ok <- Server.player_event(id, event) do
       send_json(conn, 202, %{})
     else
       {:error, :not_found} ->

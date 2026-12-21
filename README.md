@@ -260,7 +260,7 @@ way. It fails against `examples/buggy_infra.sh`, which delays the audio by
 
 To measure how long frames take from the streamer to being shown in a
 browser, call `watch` from `stream-doctor/browser` in the page and pass what
-it reports to `viewer.browserFrame`.
+it reports to `viewer.playerFrame`.
 
 ## Running in CI
 
