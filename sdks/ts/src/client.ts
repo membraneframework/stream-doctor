@@ -59,6 +59,20 @@ export class Viewer {
       this.daemonUrl
     );
   }
+
+  /** Reports that a browser played video frame or audio symbol `number` at `mediaTimeMs` of its media timeline, for the `browser_desync` metric. */
+  async browserMarker(
+    track: "video" | "audio",
+    number: number,
+    mediaTimeMs: number
+  ): Promise<void> {
+    await api(
+      "POST",
+      `/viewers/${this.id}/browser_marker`,
+      { track, number, media_time_ms: mediaTimeMs },
+      this.daemonUrl
+    );
+  }
 }
 
 /** The streamer of a session. */

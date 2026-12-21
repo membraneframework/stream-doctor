@@ -14,6 +14,7 @@ defmodule StreamDoctor.Server do
 
   @metrics [
     Metric.BrowserLatency,
+    Metric.BrowserDesync,
     Metric.Desync,
     Metric.TimeToFirstFrame,
     Metric.FrameSequence,
@@ -93,6 +94,12 @@ defmodule StreamDoctor.Server do
   @spec browser_frame({String.t(), non_neg_integer(), integer()}) :: :ok | {:error, :not_found}
   def browser_frame(info) do
     GenServer.call(__MODULE__, {:browser_frame, info})
+  end
+
+  @spec browser_marker({String.t(), :video | :audio, non_neg_integer(), number()}) ::
+          :ok | {:error, :not_found}
+  def browser_marker(info) do
+    GenServer.call(__MODULE__, {:browser_marker, info})
   end
 
   @spec status() :: map()
@@ -221,6 +228,19 @@ defmodule StreamDoctor.Server do
 
       viewer ->
         Collector.record(viewer.collector, {:browser_frame_shown, frame_number, at_ms})
+        {:reply, :ok, state}
+    end
+  end
+
+  @impl true
+  def handle_call({:browser_marker, {id, track, number, media_time_ms}}, _from, state) do
+    case state.viewers[id] do
+      nil ->
+        {:reply, {:error, :not_found}, state}
+
+      viewer ->
+        event = {:browser_marker_played, track, number, media_time_ms}
+        Collector.record(viewer.collector, event)
         {:reply, :ok, state}
     end
   end

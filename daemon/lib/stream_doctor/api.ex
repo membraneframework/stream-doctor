@@ -8,6 +8,7 @@ defmodule StreamDoctor.Api do
     * `POST /files` - `{"input"}`, responds with a marked MP4
     * `GET /status`
     * `POST /viewers/:id/browser_frame` - `{"frame_number", "at_ms"}`
+    * `POST /viewers/:id/browser_marker` - `{"track", "number", "media_time_ms"}`
   """
 
   use Plug.Router
@@ -123,6 +124,24 @@ defmodule StreamDoctor.Api do
       _params ->
         send_json(conn, 400, %{
           error: ~s(expected body {"frame_number": <non-negative integer>, "at_ms": <integer>})
+        })
+    end
+  end
+
+  post "/viewers/:id/browser_marker" do
+    with %{"track" => track, "number" => number, "media_time_ms" => media_time_ms}
+         when track in ["video", "audio"] and is_integer(number) and number >= 0 and
+                is_number(media_time_ms) <- conn.body_params,
+         :ok <- Server.browser_marker({id, String.to_atom(track), number, media_time_ms}) do
+      send_json(conn, 202, %{})
+    else
+      {:error, :not_found} ->
+        send_json(conn, 404, %{error: "no viewer #{id}"})
+
+      _params ->
+        send_json(conn, 400, %{
+          error:
+            ~s(expected body {"track": "video"|"audio", "number": <non-negative integer>, "media_time_ms": <number>})
         })
     end
   end
