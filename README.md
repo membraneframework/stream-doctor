@@ -258,9 +258,9 @@ of the video frames, it fails.
 way. It fails against `examples/buggy_infra.sh`, which delays the audio by
 500 ms.
 
-To measure how long frames take from the streamer to being shown in a
-browser, call `watch` from `stream-doctor/browser` in the page and pass what
-it reports to `viewer.playerFrame`.
+[`examples/player_latency.ts`](examples/player_latency.ts) measures how long
+frames take from the streamer to being shown in a browser. It needs Google
+Chrome and Playwright (`npm i playwright`).
 
 ## Running in CI
 
