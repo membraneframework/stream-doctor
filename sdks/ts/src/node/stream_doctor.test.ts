@@ -12,6 +12,9 @@ import { session, writeMarkedFile } from "./stream_doctor.ts";
 let streamerPolls = 0;
 const viewers = new Map<string, object>();
 let requests: { method?: string; path?: string; body: unknown }[] = [];
+const clip = Buffer.from([0, 0, 0, 24, 102, 116, 121, 112]);
+const clipPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "stream-doctor-")), "clip.mp4");
+fs.writeFileSync(clipPath, clip);
 
 const desync = {
   status: "measured",
@@ -103,11 +106,22 @@ const routes: Record<string, (body: any) => object> = {
 };
 
 const server = http.createServer((req, res) => {
-  let body = "";
+  const chunks: Buffer[] = [];
   const { method, url } = req as IncomingMessage & { url: string };
-  req.on("data", (chunk) => (body += chunk));
-  req.on("end", () => {
-    const json = body ? JSON.parse(body) : null;
+  req.on("data", (chunk) => chunks.push(chunk));
+  req.on("end", async () => {
+    const buffer = Buffer.concat(chunks);
+    const type = req.headers["content-type"] ?? "";
+    let json = null;
+    if (type.startsWith("multipart/form-data")) {
+      const form = await new Response(buffer, { headers: { "content-type": type } }).formData();
+      const file = form.get("file") as File;
+      json = {
+        ...Object.fromEntries([...form].filter(([key]) => key !== "file")),
+        input: JSON.parse(form.get("input") as string),
+        file: { name: file.name, bytes: Buffer.from(await file.arrayBuffer()) },
+      };
+    } else if (buffer.length) json = JSON.parse(buffer.toString());
     requests.push({ method, path: url, body: json });
     const viewer = url.match(/^\/viewers\/(\w+)$/);
     let payload: object | undefined;
@@ -130,6 +144,7 @@ before(async () => {
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 after(() => {
+  fs.rmSync(path.dirname(clipPath), { recursive: true });
   server.closeAllConnections();
   server.close();
 });
@@ -176,13 +191,17 @@ test("session spawns the binary on the requested port and stops it on close", as
 test("startStreamer posts the input and waitUntilLive polls until frames flow", async () => {
   requests = [];
   const s = await session({ daemonUrl: url });
-  const streamer = s.startStreamer("rtmp://host/app/key", { file: "clip.mp4" });
+  const streamer = s.startStreamer("rtmp://host/app/key", { file: clipPath });
   const live = await streamer.waitUntilLive({ intervalMs: 1 });
   assert.equal(live.live, true);
   assert.deepEqual(requests[1], {
     method: "POST",
     path: "/streamer",
-    body: { input: { file: "clip.mp4" }, rtmp_url: "rtmp://host/app/key" },
+    body: {
+      input: { file: "clip.mp4" },
+      rtmp_url: "rtmp://host/app/key",
+      file: { name: "clip.mp4", bytes: clip },
+    },
   });
   assert.equal(requests.filter((r) => r.method === "GET" && r.path === "/streamer").length, 3);
   assert.deepEqual(await streamer.stop(), { status: "stopped" });
@@ -203,10 +222,16 @@ test("startStreamer sends a synthetic input as an object", async () => {
   });
 });
 
+test("startStreamer rejects when the file to upload does not exist", async () => {
+  const s = await session({ daemonUrl: url });
+  const streamer = s.startStreamer("rtmp://host/app/key", { file: "/nonexistent/clip.mp4" });
+  await assert.rejects(streamer.waitUntilLive({ intervalMs: 1 }));
+});
+
 test("waitUntilLive reports a streamer that failed before going live", async () => {
   const s = await session({ daemonUrl: url });
   routes["GET /streamer"] = () => ({ status: "failed", live: false, error: "boom" });
-  const streamer = s.startStreamer("rtmp://host/app/key", { file: "clip.mp4" });
+  const streamer = s.startStreamer("rtmp://host/app/key", { file: clipPath });
   await assert.rejects(streamer.waitUntilLive({ intervalMs: 1 }), /streamer failed.*: boom/);
 });
 
@@ -299,4 +324,15 @@ test("attachPlayer reports the frames a page shows and serves it the browser SDK
     body: { track: "video", number: 7, media_time_ms: 233.3, at_ms: 1000 },
   });
   assert.ok(fs.existsSync(served));
+});
+
+test("writeMarkedFile uploads the file of a file input", async () => {
+  requests = [];
+  const marked = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "stream-doctor-")), "marked.mp4");
+  await writeMarkedFile(marked, { file: clipPath }, { daemonUrl: url });
+  assert.deepEqual(requests[1], {
+    method: "POST",
+    path: "/files",
+    body: { input: { file: "clip.mp4" }, file: { name: "clip.mp4", bytes: clip } },
+  });
 });
