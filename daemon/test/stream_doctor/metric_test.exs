@@ -561,6 +561,22 @@ defmodule StreamDoctor.MetricTest do
     end
   end
 
+  describe "BrowserDesync" do
+    test "audio played 40 ms late is 40 ms behind, joining mid-stream past the symbol wrap" do
+      events =
+        Enum.flat_map(0..99, fn i ->
+          [
+            {:browser_marker_played, :video, 5000 + i, (5000 + i) * 1000 / 30},
+            {:browser_marker_played, :audio,
+             rem(1852 + i, StreamDoctor.Probe.Audio.Tone.max_symbol()), (1852 + i) * 90 + 40.4}
+          ]
+        end)
+
+      report = Metric.BrowserDesync.report(run(Metric.BrowserDesync, [], events))
+      assert %{status: :measured, audio_ahead_ms: %{median: -40}} = report
+    end
+  end
+
   describe "AvailabilityLatency" do
     defp latency(events) do
       Metric.AvailabilityLatency.report(run(Metric.AvailabilityLatency, [], events))

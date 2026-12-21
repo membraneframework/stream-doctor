@@ -213,6 +213,7 @@ export interface Content {
 /** Metrics collected by a viewer. */
 export interface Metrics {
   browser_latency?: BrowserLatency;
+  browser_desync?: Desync;
   desync?: Desync;
   time_to_first_frame?: TimeToFirstFrame;
   frame_sequence?: FrameSequence;

@@ -1,4 +1,5 @@
 use stream_doctor_native::bar::Bar;
+use stream_doctor_native::tone::{self, S16le, Tone};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = decodeRgbaBar)]
@@ -11,4 +12,29 @@ pub fn decode_rgba_bar(rgba: &[u8], width: u32, height: u32) -> Result<u32, JsEr
 pub fn bar_top_row(width: u32, height: u32) -> Result<u32, JsError> {
     let bar = Bar::new(width, height)?;
     Ok(bar.top_row())
+}
+
+#[wasm_bindgen(js_name = toneScanSymbols)]
+pub fn tone_scan_symbols() -> u32 {
+    tone::scan_symbols()
+}
+
+#[wasm_bindgen(js_name = toneSymbolBytes)]
+pub fn tone_symbol_bytes(sample_rate: u32) -> u32 {
+    Tone::new(sample_rate).symbol_bytes()
+}
+
+#[wasm_bindgen(js_name = toneFindAlignment)]
+pub fn tone_find_alignment(samples: &[u8], sample_rate: u32) -> Result<u32, JsError> {
+    Ok(Tone::new(sample_rate).find_alignment(S16le(samples))?)
+}
+
+#[wasm_bindgen(js_name = toneDecode)]
+pub fn tone_decode(window: &[u8], sample_rate: u32) -> Result<u32, JsError> {
+    Ok(Tone::new(sample_rate).decode(S16le(window))?)
+}
+
+#[wasm_bindgen(js_name = toneOffset)]
+pub fn tone_offset(window: &[u8], sample_rate: u32, symbol_number: u32) -> Option<i32> {
+    Tone::new(sample_rate).offset(S16le(window), symbol_number)
 }
