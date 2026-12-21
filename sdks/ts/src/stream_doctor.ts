@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { fileURLToPath } from "node:url";
 
 const LOG_FILE = path.join(os.tmpdir(), "stream_doctor.log");
 
@@ -470,6 +471,15 @@ class Streamer {
   }
 }
 
+/** The parts of a Playwright `Locator` that `Viewer.watch` uses. */
+export interface VideoLocator {
+  page(): {
+    exposeFunction(name: string, callback: (...args: any[]) => unknown): Promise<unknown>;
+    route(url: string, handler: (route: any) => unknown): Promise<unknown>;
+  };
+  evaluate(pageFunction: (video: any, arg: any) => unknown, arg: unknown): Promise<unknown>;
+}
+
 /** A viewer of a session. */
 class Viewer {
   daemonUrl: string;
@@ -509,6 +519,22 @@ class Viewer {
       { track, number, media_time_ms: mediaTimeMs },
       this.daemonUrl
     );
+  }
+
+  /** Reports the frames `video` shows on a Playwright page for the `player_latency` metric, and with `markers` what it plays for `player_desync`. */
+  async watch(video: VideoLocator, { markers = false }: { markers?: boolean } = {}): Promise<void> {
+    const page = video.page();
+    await page.exposeFunction("streamDoctorFrame", this.playerFrame.bind(this));
+    await page.exposeFunction("streamDoctorMarker", this.playerMarker.bind(this));
+    await page.route("**/__stream_doctor__/**", (route) => {
+      const file = new URL(route.request().url()).pathname.split("/__stream_doctor__/")[1];
+      return route.fulfill({ path: fileURLToPath(new URL(`../${file}`, import.meta.url)) });
+    });
+    await video.evaluate(async (element, markers) => {
+      const { watch } = await import("/__stream_doctor__/dist/browser.js" as string);
+      const page = globalThis as any;
+      watch(element, page.streamDoctorFrame, markers ? page.streamDoctorMarker : undefined);
+    }, markers);
   }
 
   /** Resolves once the viewer ends, fails or is stopped, calling `onUpdate` with each polled state. */
