@@ -5,9 +5,9 @@ defmodule StreamDoctor.Api do
     * `POST/GET/DELETE /streamer` - `{"input", "rtmp_url"}`
     * `POST /viewers` - `{"hls_url"}`, optionally `"external_streamer"` (boolean)
     * `GET/DELETE /viewers/:id`
-    * `GET /status`
     * `POST /viewers/:id/browser_frame` - `{"frame_number", "at_ms"}`
     * `POST /viewers/:id/browser_marker` - `{"track", "number", "media_time_ms"}`
+    * `GET /status`
   """
 
   use Plug.Router
@@ -86,7 +86,8 @@ defmodule StreamDoctor.Api do
     with %{"frame_number" => frame_number, "at_ms" => at_ms}
          when is_integer(frame_number) and frame_number >= 0 and is_integer(at_ms) <-
            conn.body_params,
-         :ok <- Server.browser_frame({id, frame_number, at_ms}) do
+         at_ms = at_ms - System.os_time(:millisecond) + StreamDoctor.Metric.now_ms(),
+         :ok <- Server.browser_event(id, {:browser_frame_shown, frame_number, at_ms}) do
       send_json(conn, 202, %{})
     else
       {:error, :not_found} ->
@@ -103,7 +104,8 @@ defmodule StreamDoctor.Api do
     with %{"track" => track, "number" => number, "media_time_ms" => media_time_ms}
          when track in ["video", "audio"] and is_integer(number) and number >= 0 and
                 is_number(media_time_ms) <- conn.body_params,
-         :ok <- Server.browser_marker({id, String.to_atom(track), number, media_time_ms}) do
+         event = {:browser_marker_played, String.to_atom(track), number, media_time_ms},
+         :ok <- Server.browser_event(id, event) do
       send_json(conn, 202, %{})
     else
       {:error, :not_found} ->

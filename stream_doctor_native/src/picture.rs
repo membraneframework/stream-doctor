@@ -20,10 +20,7 @@ pub fn is_black(frame: &[u8], width: u32, height: u32) -> bool {
     );
 
     let y_plane = &frame[..(width * height) as usize];
-    if Bar::new(width, height).is_ok_and(|bar| {
-        let view = bar.view(y_plane);
-        bar.is_visible(&view)
-    }) {
+    if Bar::new(width, height).is_ok_and(|bar| bar.is_visible(bar.bar_rows(y_plane))) {
         return false;
     }
     let dark = y_plane.iter().filter(|&&luma| luma <= BLACK_LUMA).count();

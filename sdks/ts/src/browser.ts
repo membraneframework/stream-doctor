@@ -8,27 +8,7 @@ import init, {
   toneSymbolBytes,
 } from "../wasm/stream_doctor_native_wasm.js";
 
-export type * from "./types.ts";
-
 let wasmReady: Promise<unknown> | undefined;
-
-type MeasurementCanvas = {
-  canvas: OffscreenCanvas;
-  ctx: OffscreenCanvasRenderingContext2D;
-};
-
-function canvasFor(
-  canvas: MeasurementCanvas | null,
-  metadata: VideoFrameCallbackMetadata,
-  barHeight: number
-): MeasurementCanvas {
-  if (canvas && canvas.canvas.width === metadata.width && canvas.canvas.height === barHeight) {
-    return canvas;
-  }
-  const newCanvas = new OffscreenCanvas(metadata.width, barHeight);
-  const ctx = newCanvas.getContext("2d", { willReadFrequently: true })!;
-  return { canvas: newCanvas, ctx };
-}
 
 const MAX_ERROR_STREAK = 8;
 
@@ -118,12 +98,10 @@ async function listen(
 }
 
 /**
- * Calls `onFrameDecoded` with the frame number and the display time (Unix epoch milliseconds) of
- * every marked frame `video` shows, until the returned function is called. Pass the arguments on to
- * `Viewer.browserFrame` of the Node SDK, e.g. through Playwright's `page.exposeFunction`.
- * With `onMarkerPlayed`, which needs a secure context and an unmuted `video` allowed to play without
- * a user gesture, it also reports the media time of every frame and audio symbol played, for
- * `Viewer.browserMarker`.
+ * Calls `onFrameDecoded` with the arguments of `Viewer.browserFrame` for every marked frame `video`
+ * shows, until the returned function is called. `onMarkerPlayed` gets the arguments of
+ * `Viewer.browserMarker` and needs a secure context and an unmuted `video` that may play without a
+ * user gesture.
  */
 export function watch(
   video: HTMLVideoElement,
@@ -137,39 +115,32 @@ export function watch(
   wasmReady ??= init();
   let stopped = false;
   let stopHandle: number | undefined;
-  let canvas: MeasurementCanvas | null = null;
+  let bar: OffscreenCanvasRenderingContext2D | undefined;
   let warnedSize: string | null = null;
   const ctx = onMarkerPlayed && new AudioContext();
 
-  const decodeFrame = (metadata: VideoFrameCallbackMetadata): number | null => {
+  const decodeFrame = ({ width, height }: VideoFrameCallbackMetadata): number | null => {
     let barTop: number;
     try {
-      barTop = barTopRow(metadata.width, metadata.height);
+      barTop = barTopRow(width, height);
     } catch (e) {
       if (e instanceof WebAssembly.RuntimeError) throw e;
-      const size = `${metadata.width}x${metadata.height}`;
+      const size = `${width}x${height}`;
       if (warnedSize !== size) {
         warnedSize = size;
         console.warn(`stream-doctor: skipping ${size} frames, the marker bar does not fit:`, e);
       }
       return null;
     }
-    const barHeight = metadata.height - barTop;
-    canvas = canvasFor(canvas, metadata, barHeight);
-    canvas.ctx.drawImage(
-      video,
-      0,
-      barTop,
-      metadata.width,
-      barHeight,
-      0,
-      0,
-      metadata.width,
-      barHeight
-    );
-    const { data } = canvas.ctx.getImageData(0, 0, metadata.width, barHeight);
+    const barHeight = height - barTop;
+    if (bar?.canvas.width !== width || bar.canvas.height !== barHeight) {
+      const canvas = new OffscreenCanvas(width, barHeight);
+      bar = canvas.getContext("2d", { willReadFrequently: true })!;
+    }
+    bar.drawImage(video, 0, barTop, width, barHeight, 0, 0, width, barHeight);
+    const { data } = bar.getImageData(0, 0, width, barHeight);
     try {
-      return decodeRgbaBar(new Uint8Array(data.buffer), metadata.width, metadata.height);
+      return decodeRgbaBar(new Uint8Array(data.buffer), width, height);
     } catch (e) {
       // No marker or a damaged one, which is normal for black or corrupted frames.
       if (e instanceof WebAssembly.RuntimeError) throw e;
@@ -196,8 +167,8 @@ export function watch(
     }
     if (frameNumber !== null) {
       const atMs = Math.round(metadata.expectedDisplayTime - performance.now() + Date.now());
-      report(() => onFrameDecoded(frameNumber!, atMs));
-      report(() => onMarkerPlayed?.("video", frameNumber!, metadata.mediaTime * 1000));
+      report(() => onFrameDecoded(frameNumber, atMs));
+      report(() => onMarkerPlayed?.("video", frameNumber, metadata.mediaTime * 1000));
     }
     stopHandle = video.requestVideoFrameCallback(onFrame);
   };
@@ -208,7 +179,7 @@ export function watch(
       stopHandle = video.requestVideoFrameCallback(onFrame);
       if (ctx) {
         listen(ctx, video, (symbolNumber, mediaTimeMs) =>
-          report(() => onMarkerPlayed!("audio", symbolNumber, mediaTimeMs))
+          report(() => onMarkerPlayed?.("audio", symbolNumber, mediaTimeMs))
         ).catch((e) => console.error("stream-doctor: cannot listen to the audio:", e));
       }
     },
