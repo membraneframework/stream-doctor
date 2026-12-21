@@ -29,7 +29,7 @@ try {
   let aheadMs = null;
   for (let i = 0; i < SAMPLES; i++) {
     await sleep(SAMPLE_INTERVAL_MS);
-    const desync = (await viewer.metrics()).desync;
+    const desync = (await viewer.metrics()).stream_desync;
     aheadMs = desync?.audio_ahead_ms ?? null;
     const latest = aheadMs?.recent.at(-1);
     console.log(
