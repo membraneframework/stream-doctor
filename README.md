@@ -46,8 +46,8 @@ Tell us how you test your pipelines today in
 | `playlist_age` | Viewer | A playlist that stops getting new segments |
 | `playlist_requests` | Viewer | Playlist reloads that fail, time out or respond slowly |
 | `content` | Viewer | A black picture or silent audio |
-| `playlist` | Viewer | The playlist's variants and their tracks, in `viewer.status()` |
-| `rtmp_publish` | Streamer | An ingest that refuses or drops the RTMP publish, in `streamer.status()` |
+| `playlist` | Viewer | The playlist's variants and their tracks |
+| `rtmp_publish` | Streamer | An ingest that refuses or drops the RTMP publish |
 
 <details>
 <summary>The viewer metrics from the frame dropping run above</summary>
@@ -155,10 +155,14 @@ Each `events` list keeps the 10 newest. An audio frame is one 30 ms marker.
 ## How it works
 
 ```mermaid
-flowchart LR
-  S[Streamer] -- marked audio and video --> P[Your pipeline]
-  P --> V[Viewers]
-  S -.-> M([Metrics])
+block-beta
+  columns 7
+  S["Streamer"] space:2 P["Your pipeline"] space:2 V["Viewers"]
+  space:7
+  space:3 M(["Metrics"]) space:3
+  S -- "marked audio and video" --> P
+  P --> V
+  S -.-> M
   V -.-> M
 ```
 
