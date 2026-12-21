@@ -501,40 +501,33 @@ class Viewer {
     return metrics;
   }
 
-  /** Reports that a player showed frame `frameNumber` at `atMs` (Unix epoch milliseconds), for the `player_latency` metric. */
-  async playerFrame(frameNumber: number, atMs: number): Promise<void> {
-    await api(
-      "POST",
-      `/viewers/${this.id}/player_frame`,
-      { frame_number: frameNumber, at_ms: atMs },
-      this.daemonUrl
-    );
-  }
-
-  /** Reports that a player played video frame or audio symbol `number` at `mediaTimeMs` of its media timeline, for the `player_desync` metric. */
-  async playerMarker(track: "video" | "audio", number: number, mediaTimeMs: number): Promise<void> {
+  /** Reports that a player played video frame or audio symbol `number` at `mediaTimeMs` of its media timeline, and showed the frame at `atMs` (Unix epoch milliseconds), for the `player_desync` and `player_latency` metrics. */
+  async playerMarker(
+    track: "video" | "audio",
+    number: number,
+    mediaTimeMs: number,
+    atMs?: number
+  ): Promise<void> {
     await api(
       "POST",
       `/viewers/${this.id}/player_marker`,
-      { track, number, media_time_ms: mediaTimeMs },
+      { track, number, media_time_ms: mediaTimeMs, at_ms: atMs },
       this.daemonUrl
     );
   }
 
-  /** Reports the frames `video` shows on a Playwright page for the `player_latency` metric, and with `markers` what it plays for `player_desync`. */
-  async watch(video: VideoLocator, { markers = false }: { markers?: boolean } = {}): Promise<void> {
+  /** Reports the frames `video` shows on a Playwright page for the `player_latency` metric, and with `audio` the sound it plays for `player_desync`. */
+  async watch(video: VideoLocator, { audio = false }: { audio?: boolean } = {}): Promise<void> {
     const page = video.page();
-    await page.exposeFunction("streamDoctorFrame", this.playerFrame.bind(this));
     await page.exposeFunction("streamDoctorMarker", this.playerMarker.bind(this));
     await page.route("**/__stream_doctor__/**", (route) => {
       const file = new URL(route.request().url()).pathname.split("/__stream_doctor__/")[1];
       return route.fulfill({ path: fileURLToPath(new URL(`../${file}`, import.meta.url)) });
     });
-    await video.evaluate(async (element, markers) => {
+    await video.evaluate(async (element, audio) => {
       const { watch } = await import("/__stream_doctor__/dist/browser.js" as string);
-      const page = globalThis as any;
-      watch(element, page.streamDoctorFrame, markers ? page.streamDoctorMarker : undefined);
-    }, markers);
+      watch(element, (globalThis as any).streamDoctorMarker, { audio });
+    }, audio);
   }
 
   /** Resolves once the viewer ends, fails or is stopped, calling `onUpdate` with each polled state. */

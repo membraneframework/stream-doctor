@@ -42,7 +42,7 @@ defmodule StreamDoctor.Metric.PlayerLatency do
   end
 
   @impl true
-  def record({:player_frame_shown, number, at}, state) do
+  def record({:player_marker_played, :video, number, _media_time_ms, at}, state) when at != nil do
     case Map.pop(state.sent, number) do
       {nil, _sent} ->
         state

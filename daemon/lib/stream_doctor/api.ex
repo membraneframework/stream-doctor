@@ -6,8 +6,7 @@ defmodule StreamDoctor.Api do
     * `POST /viewers` - `{"hls_url"}`, optionally `"external_streamer"` (boolean)
     * `GET/DELETE /viewers/:id`
     * `POST /files` - `{"input"}`, responds with a marked MP4
-    * `POST /viewers/:id/player_frame` - `{"frame_number", "at_ms"}`
-    * `POST /viewers/:id/player_marker` - `{"track", "number", "media_time_ms"}`
+    * `POST /viewers/:id/player_marker` - `{"track", "number", "media_time_ms"}`, optionally `"at_ms"`
     * `GET /status`
   """
 
@@ -111,29 +110,13 @@ defmodule StreamDoctor.Api do
     end
   end
 
-  post "/viewers/:id/player_frame" do
-    with %{"frame_number" => frame_number, "at_ms" => at_ms}
-         when is_integer(frame_number) and frame_number >= 0 and is_integer(at_ms) <-
-           conn.body_params,
-         at_ms = at_ms - System.os_time(:millisecond) + StreamDoctor.Metric.now_ms(),
-         :ok <- Server.player_event(id, {:player_frame_shown, frame_number, at_ms}) do
-      send_json(conn, 202, %{})
-    else
-      {:error, :not_found} ->
-        send_json(conn, 404, %{error: "no viewer #{id}"})
-
-      _params ->
-        send_json(conn, 400, %{
-          error: ~s(expected body {"frame_number": <non-negative integer>, "at_ms": <integer>})
-        })
-    end
-  end
-
   post "/viewers/:id/player_marker" do
-    with %{"track" => track, "number" => number, "media_time_ms" => media_time_ms}
+    with %{"track" => track, "number" => number, "media_time_ms" => media_time_ms} = params
          when track in ["video", "audio"] and is_integer(number) and number >= 0 and
                 is_number(media_time_ms) <- conn.body_params,
-         event = {:player_marker_played, String.to_atom(track), number, media_time_ms},
+         at_ms when is_integer(at_ms) or is_nil(at_ms) <- params["at_ms"],
+         at_ms = at_ms && at_ms - System.os_time(:millisecond) + StreamDoctor.Metric.now_ms(),
+         event = {:player_marker_played, String.to_atom(track), number, media_time_ms, at_ms},
          :ok <- Server.player_event(id, event) do
       send_json(conn, 202, %{})
     else
@@ -143,7 +126,7 @@ defmodule StreamDoctor.Api do
       _params ->
         send_json(conn, 400, %{
           error:
-            ~s(expected body {"track": "video"|"audio", "number": <non-negative integer>, "media_time_ms": <number>})
+            ~s(expected body {"track": "video"|"audio", "number": <non-negative integer>, "media_time_ms": <number>, "at_ms": <integer>}, the latter optional)
         })
     end
   end

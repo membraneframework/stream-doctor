@@ -527,7 +527,7 @@ defmodule StreamDoctor.MetricTest do
     end
 
     test "a frame is measured from when it was sent to when the player showed it" do
-      events = [{:video_frame_sent, 1, 1000}, {:player_frame_shown, 1, 2717}]
+      events = [{:video_frame_sent, 1, 1000}, {:player_marker_played, :video, 1, 0, 2717}]
 
       assert %{status: :measured, latency_ms: %{median: 1717, recent: [1717]}} =
                player_latency(events)
@@ -541,8 +541,8 @@ defmodule StreamDoctor.MetricTest do
     test "a frame shown again is measured only the first time" do
       events = [
         {:video_frame_sent, 1, 1000},
-        {:player_frame_shown, 1, 2717},
-        {:player_frame_shown, 1, 2750}
+        {:player_marker_played, :video, 1, 0, 2717},
+        {:player_marker_played, :video, 1, 0, 2750}
       ]
 
       assert %{latency_ms: %{recent: [1717]}} = player_latency(events)
@@ -554,9 +554,10 @@ defmodule StreamDoctor.MetricTest do
       events =
         Enum.flat_map(0..99, fn i ->
           [
-            {:player_marker_played, :video, 5000 + i, (5000 + i) * 1000 / 30},
+            {:player_marker_played, :video, 5000 + i, (5000 + i) * 1000 / 30, nil},
             {:player_marker_played, :audio,
-             rem(1852 + i, StreamDoctor.Probe.Audio.Tone.max_symbol()), (1852 + i) * 90 + 40.4}
+             rem(1852 + i, StreamDoctor.Probe.Audio.Tone.max_symbol()), (1852 + i) * 90 + 40.4,
+             nil}
           ]
         end)
 

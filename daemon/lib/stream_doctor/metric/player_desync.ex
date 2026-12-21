@@ -18,7 +18,7 @@ defmodule StreamDoctor.Metric.PlayerDesync do
   defdelegate new(opts), to: StreamDesync
 
   @impl true
-  def record({:player_marker_played, track, number, media_time_ms}, state) do
+  def record({:player_marker_played, track, number, media_time_ms, _at_ms}, state) do
     pts = round(media_time_ms * Membrane.Time.millisecond())
     StreamDesync.record({@events[track], number, pts}, state)
   end

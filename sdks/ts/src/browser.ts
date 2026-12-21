@@ -98,26 +98,26 @@ async function listen(
 }
 
 /**
- * Calls `onFrameDecoded` with the arguments of `Viewer.playerFrame` for every marked frame `video`
- * shows, until the returned function is called. `onMarkerPlayed` gets the arguments of
- * `Viewer.playerMarker` and needs a secure context and an unmuted `video` that may play without a
- * user gesture.
+ * Calls `onMarkerPlayed` with the arguments of `Viewer.playerMarker` for every marked frame `video`
+ * shows, until the returned function is called. With `audio` also for every audio symbol it plays,
+ * which needs a secure context and an unmuted `video` that may play without a user gesture.
  */
 export function watch(
   video: HTMLVideoElement,
-  onFrameDecoded: (frameNumber: number, atMs: number) => void | Promise<void>,
-  onMarkerPlayed?: (
+  onMarkerPlayed: (
     track: "video" | "audio",
     number: number,
-    mediaTimeMs: number
-  ) => void | Promise<void>
+    mediaTimeMs: number,
+    atMs?: number
+  ) => void | Promise<void>,
+  { audio = false }: { audio?: boolean } = {}
 ): () => void {
   wasmReady ??= init();
   let stopped = false;
   let stopHandle: number | undefined;
   let bar: OffscreenCanvasRenderingContext2D | undefined;
   let warnedSize: string | null = null;
-  const ctx = onMarkerPlayed && new AudioContext();
+  const ctx = audio ? new AudioContext() : undefined;
 
   const decodeFrame = ({ width, height }: VideoFrameCallbackMetadata): number | null => {
     let barTop: number;
@@ -167,8 +167,7 @@ export function watch(
     }
     if (frameNumber !== null) {
       const atMs = Math.round(metadata.expectedDisplayTime - performance.now() + Date.now());
-      report(() => onFrameDecoded(frameNumber, atMs));
-      report(() => onMarkerPlayed?.("video", frameNumber, metadata.mediaTime * 1000));
+      report(() => onMarkerPlayed("video", frameNumber, metadata.mediaTime * 1000, atMs));
     }
     stopHandle = video.requestVideoFrameCallback(onFrame);
   };
@@ -179,7 +178,7 @@ export function watch(
       stopHandle = video.requestVideoFrameCallback(onFrame);
       if (ctx) {
         listen(ctx, video, (symbolNumber, mediaTimeMs) =>
-          report(() => onMarkerPlayed?.("audio", symbolNumber, mediaTimeMs))
+          report(() => onMarkerPlayed("audio", symbolNumber, mediaTimeMs))
         ).catch((e) => console.error("stream-doctor: cannot listen to the audio:", e));
       }
     },

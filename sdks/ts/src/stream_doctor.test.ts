@@ -274,7 +274,7 @@ test("writeMarkedFile posts the settings and writes the daemon's response to the
 test("watch reports the frames a page shows and serves it the browser SDK", async () => {
   const s = await session({ daemonUrl: url });
   const viewer = await s.addViewer("http://host/index.m3u8");
-  routes[`POST /viewers/${viewer.id}/player_frame`] = () => ({});
+  routes[`POST /viewers/${viewer.id}/player_marker`] = () => ({});
   const exposed: Record<string, (...args: any[]) => unknown> = {};
   let served = "";
   const page = {
@@ -290,11 +290,11 @@ test("watch reports the frames a page shows and serves it the browser SDK", asyn
   await viewer.watch({ page: () => page, evaluate: async () => {} });
 
   requests = [];
-  await exposed.streamDoctorFrame(7, 1000);
+  await exposed.streamDoctorMarker("video", 7, 233.3, 1000);
   assert.deepEqual(requests[0], {
     method: "POST",
-    path: `/viewers/${viewer.id}/player_frame`,
-    body: { frame_number: 7, at_ms: 1000 },
+    path: `/viewers/${viewer.id}/player_marker`,
+    body: { track: "video", number: 7, media_time_ms: 233.3, at_ms: 1000 },
   });
   assert.ok(fs.existsSync(served));
 });
