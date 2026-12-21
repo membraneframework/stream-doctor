@@ -230,7 +230,7 @@ export interface Content {
 export interface Metrics {
   player_latency?: PlayerLatency;
   player_desync?: Desync;
-  desync?: Desync;
+  stream_desync?: Desync;
   time_to_first_frame?: TimeToFirstFrame;
   frame_sequence?: FrameSequence;
   availability_latency?: AvailabilityLatency;

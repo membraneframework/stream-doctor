@@ -26,7 +26,7 @@ await streamer.waitUntilLive();
 const metrics = await viewer.stop();
 
 expect(metrics.frame_sequence.video.missing.total_count).toBe(0);
-expect(Math.abs(metrics.desync.audio_ahead_ms.median)).toBeLessThan(50);
+expect(Math.abs(metrics.stream_desync.audio_ahead_ms.median)).toBeLessThan(50);
 expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
 ```
 
@@ -39,7 +39,7 @@ Tell us how you test your pipelines today in
 
 | Report | From | What it shows |
 |---|---|---|
-| `desync` | Viewer | Audio and video out of sync |
+| `stream_desync` | Viewer | Audio and video out of sync |
 | `frame_sequence` | Viewer | Video or audio frames missing, duplicated or reordered |
 | `time_to_first_frame` | Viewer | A slow start, from the streamer starting to the playlist listing its first segment |
 | `availability_latency` | Viewer | A long delay between sending a frame and the playlist listing its segment |
@@ -56,7 +56,7 @@ Each `events` list keeps the 10 newest. An audio frame is one 90 ms marker.
 
 ```json
 {
-  "desync": {
+  "stream_desync": {
     "status": "measured",
     "audio_ahead_ms": {
       "max": 11, "min": -19, "median": -19, "avg": -18.9, "std_dev": 1.8,
@@ -223,8 +223,8 @@ await streamer.waitUntilLive();
 const metrics = await viewer.stop();
 await session.close(); // stops the daemon it spawned
 
-expect(metrics.desync.status).toBe("measured"); // any test runner's assertion
-expect(metrics.desync.audio_ahead_ms.max).toBeLessThan(50);
+expect(metrics.stream_desync.status).toBe("measured"); // any test runner's assertion
+expect(metrics.stream_desync.audio_ahead_ms.max).toBeLessThan(50);
 expect(metrics.frame_sequence.video.missing.total_count).toBe(0);
 ```
 

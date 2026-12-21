@@ -9,7 +9,7 @@ defmodule StreamDoctor.MetricTest do
     Enum.reduce(events, module.new(opts), &module.record/2)
   end
 
-  describe "Desync" do
+  describe "StreamDesync" do
     # Viewer-side events of a stream whose timestamps start at 1400 ms.
     # Frame i has pts 1400 ms + i / fps. Audio symbol m has pts
     # 1400 + m * symbol_ms + shift_ms (the audio content shifted against the
@@ -43,7 +43,7 @@ defmodule StreamDoctor.MetricTest do
       end)
     end
 
-    defp desync(events), do: Metric.Desync.report(run(Metric.Desync, [], events))
+    defp desync(events), do: Metric.StreamDesync.report(run(Metric.StreamDesync, [], events))
     defp ahead(events), do: desync(events).audio_ahead_ms.median
 
     test "in-sync tracks report 0 desync (crossing the audio wrap point)" do

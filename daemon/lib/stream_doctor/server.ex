@@ -15,7 +15,7 @@ defmodule StreamDoctor.Server do
   @metrics [
     Metric.PlayerLatency,
     Metric.PlayerDesync,
-    Metric.Desync,
+    Metric.StreamDesync,
     Metric.TimeToFirstFrame,
     Metric.FrameSequence,
     Metric.AvailabilityLatency,

@@ -76,7 +76,7 @@ const routes: Record<string, (body: any) => object> = {
       hls_url,
       status: "ended",
       metrics: {
-        desync,
+        stream_desync: desync,
         time_to_first_frame: { status: "measured", value_ms: 1_800 },
         frame_sequence: frameSequence,
         availability_latency: availabilityLatency,
@@ -215,7 +215,7 @@ test("addViewer creates a viewer whose metrics and stop go through the API", asy
   const viewer = await s.addViewer("http://cdn/index.m3u8");
   assert.equal(viewer.id, "v1");
   assert.deepEqual(await viewer.metrics(), {
-    desync,
+    stream_desync: desync,
     time_to_first_frame: { status: "measured", value_ms: 1_800 },
     frame_sequence: frameSequence,
     availability_latency: availabilityLatency,
@@ -223,7 +223,7 @@ test("addViewer creates a viewer whose metrics and stop go through the API", asy
   const done = await viewer.waitUntilDone({ intervalMs: 1 });
   assert.equal(done.hls_url, "http://cdn/index.m3u8");
   assert.deepEqual(await viewer.stop(), {
-    desync,
+    stream_desync: desync,
     time_to_first_frame: { status: "measured", value_ms: 1_800 },
     frame_sequence: frameSequence,
     availability_latency: availabilityLatency,
