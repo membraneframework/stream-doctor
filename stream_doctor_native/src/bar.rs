@@ -1,7 +1,7 @@
 //! A black bar at the bottom of the frame with `TOTAL_SQUARES` squares. The first square is white, the
 //! second is black. They show the decoder what white and black look like. The next `DATA_BITS` squares
 //! are the frame number, highest bit first. The last square is a parity bit.
-//! Encodes I420 frames and decodes I420 frames or RGBA pixels of the bar.
+//! Encodes I420 frames and decodes I420 frames or the luma of the bar alone.
 
 use crate::{DecodingError, generate_bits};
 use std::{array::from_fn, iter::zip};
@@ -143,24 +143,20 @@ impl Bar {
     pub fn decode(&self, binary: &[u8]) -> Result<u32, DecodingError> {
         self.check_frame_size(binary);
         let y_size = (self.width * self.height) as usize;
-        self.decode_luma(self.bar_rows(&binary[..y_size]))
+        self.decode_bar_rows(self.bar_rows(&binary[..y_size]))
     }
 
-    /// Reads the frame number from the RGBA pixels of the bar, the rows from [`Bar::top_row`] down.
+    /// Reads the frame number from the luma of the bar, the rows from [`Bar::top_row`] down.
     ///
     /// # Errors
     /// Fails when the markers are missing or the parity bit does not match.
     ///
     /// # Panics
-    /// When `rgba` is not the bar of a frame of this bar's size.
-    pub fn decode_rgba_bar(&self, rgba: &[u8]) -> Result<u32, DecodingError> {
+    /// When `bar_luma` is not the bar of a frame of this bar's size.
+    pub fn decode_bar_rows(&self, bar_luma: &[u8]) -> Result<u32, DecodingError> {
         let bar_size = (self.width * (self.height - self.bar_top_y)) as usize;
-        assert_eq!(rgba.len(), bar_size * 4, "not the RGBA bar of this frame");
-        let green: Vec<u8> = rgba.iter().skip(1).step_by(4).copied().collect();
-        self.decode_luma(&green)
-    }
+        assert_eq!(bar_luma.len(), bar_size, "not the bar of this frame");
 
-    fn decode_luma(&self, bar_luma: &[u8]) -> Result<u32, DecodingError> {
         if !self.is_visible(bar_luma) {
             return Err(DecodingError::MarkersNotFound);
         }
@@ -240,17 +236,14 @@ mod tests {
     }
 
     #[test]
-    fn decodes_the_rgba_bar_of_an_encoded_frame() {
+    fn decodes_the_bar_rows_of_an_encoded_frame() {
         let (width, height) = (640, 360);
         let bar = Bar::new(width, height).unwrap();
         let mut frame = vec![128; (width * height * 3 / 2) as usize];
         bar.encode(&mut frame, 12_345);
 
-        let rgba: Vec<u8> = frame[(bar.top_row() * width) as usize..(width * height) as usize]
-            .iter()
-            .flat_map(|&luma| [255 - luma, luma, 0, 255])
-            .collect();
-        assert_eq!(bar.decode_rgba_bar(&rgba), Ok(12_345));
+        let bar_luma = &frame[(bar.top_row() * width) as usize..(width * height) as usize];
+        assert_eq!(bar.decode_bar_rows(bar_luma), Ok(12_345));
     }
 
     #[test]

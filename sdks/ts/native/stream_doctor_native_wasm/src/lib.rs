@@ -9,7 +9,8 @@ fn js_error(error: impl std::fmt::Debug) -> JsError {
 #[wasm_bindgen(js_name = decodeRgbaBar)]
 pub fn decode_rgba_bar(rgba: &[u8], width: u32, height: u32) -> Result<u32, JsError> {
     let bar = Bar::new(width, height).map_err(js_error)?;
-    bar.decode_rgba_bar(rgba).map_err(js_error)
+    let green: Vec<u8> = rgba.iter().skip(1).step_by(4).copied().collect();
+    bar.decode_bar_rows(&green).map_err(js_error)
 }
 
 #[wasm_bindgen(js_name = barTopRow)]
