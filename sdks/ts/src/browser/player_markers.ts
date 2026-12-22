@@ -53,15 +53,13 @@ async function watchAudio(video: HTMLVideoElement, onMarkerPlayed: OnMarkerPlaye
   let clockOffsetsMs: number[] = [];
 
   tap.port.onmessage = ({ data: [start, samples] }: MessageEvent<[number, Float32Array]>) => {
-    // The audio clock is seen from here in steps of a whole block, so the lowest recent reading wins
-    // until a seek moves the media clock for good.
-    const clockOffsetMs = (video.currentTime - ctx.currentTime) * 1000;
-    if (start !== audioEnd || clockOffsetMs > Math.min(...clockOffsetsMs) + 20) {
+    if (start !== audioEnd) {
       clockOffsetsMs = [];
       reader.reset();
     }
     audioEnd = start + samples.length;
-    clockOffsetsMs.push(clockOffsetMs);
+    // The audio clock is seen from here in steps of a whole block, so the lowest recent reading wins.
+    clockOffsetsMs.push((video.currentTime - ctx.currentTime) * 1000);
     if (clockOffsetsMs.length > 256) clockOffsetsMs.shift();
 
     const symbols = reader.push(samples);
