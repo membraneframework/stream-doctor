@@ -501,7 +501,7 @@ class Viewer {
     return metrics;
   }
 
-  /** Reports what `video` plays on a Playwright page, for the `player_latency` metric and, when the video is unmuted, `player_desync`. */
+  /** Attaches a real player, the `video` element of a Playwright page, so the viewer also reports the `player_latency` and `player_desync` metrics measured in it (`player_desync` only when the video is unmuted). */
   async attachPlayer(video: VideoLocator): Promise<void> {
     const page = video.page();
     await page.exposeFunction("streamDoctorMarker", this.playerMarker.bind(this));
