@@ -471,7 +471,7 @@ class Streamer {
   }
 }
 
-/** The parts of a Playwright `Locator` that `Viewer.watch` uses. */
+/** The parts of a Playwright `Locator` that `Viewer.attachPlayer` uses. */
 export interface VideoLocator {
   page(): {
     exposeFunction(name: string, callback: (...args: any[]) => unknown): Promise<unknown>;
@@ -502,7 +502,7 @@ class Viewer {
   }
 
   /** Reports what `video` plays on a Playwright page, for the `player_latency` metric and, when the video is unmuted, `player_desync`. */
-  async watch(video: VideoLocator): Promise<void> {
+  async attachPlayer(video: VideoLocator): Promise<void> {
     const page = video.page();
     await page.exposeFunction("streamDoctorMarker", this.playerMarker.bind(this));
     await page.route("**/__stream_doctor__/**", (route) => {

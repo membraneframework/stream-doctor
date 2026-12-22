@@ -271,7 +271,7 @@ test("writeMarkedFile posts the settings and writes the daemon's response to the
   assert.equal(fs.readFileSync(marked, "utf8"), JSON.stringify({ marked: true }));
 });
 
-test("watch reports the frames a page shows and serves it the browser SDK", async () => {
+test("attachPlayer reports the frames a page shows and serves it the browser SDK", async () => {
   const s = await session({ daemonUrl: url });
   const viewer = await s.addViewer("http://host/index.m3u8");
   routes[`POST /viewers/${viewer.id}/player_marker`] = () => ({});
@@ -287,7 +287,7 @@ test("watch reports the frames a page shows and serves it the browser SDK", asyn
         fulfill: ({ path }: { path: string }) => (served = path),
       }),
   };
-  await viewer.watch({ page: () => page, evaluate: async () => {} });
+  await viewer.attachPlayer({ page: () => page, evaluate: async () => {} });
 
   requests = [];
   await exposed.streamDoctorMarker("video", 7, 233.3, 1000);

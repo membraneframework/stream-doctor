@@ -23,7 +23,7 @@ try {
 
   const page = await browser.newPage();
   await page.goto(PLAYER_URL);
-  await viewer.watch(page.locator("video"));
+  await viewer.attachPlayer(page.locator("video"));
 
   await sleep(MEASURE_MS);
   console.log((await viewer.metrics()).player_latency);
