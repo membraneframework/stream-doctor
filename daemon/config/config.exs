@@ -5,9 +5,8 @@ config :stream_doctor,
   port: 4040,
   viewer_restarts: 5,
   viewer_restart_delay_ms: 1_000,
-  max_file_duration_s: 600,
   max_file_jobs: 2,
-  file_timeout_ms: 300_000
+  file_timeout_ms: 240_000
 
 config :logger, level: :info
 

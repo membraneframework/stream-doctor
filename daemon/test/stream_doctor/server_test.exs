@@ -61,13 +61,20 @@ defmodule StreamDoctor.ServerTest do
     assert reason =~ "duration"
   end
 
-  test "writing a file longer than the limit is refused" do
-    limit = Application.fetch_env!(:stream_doctor, :max_file_duration_s)
-
+  test "writing a file from one that does not exist is refused" do
     assert {:error, {:invalid_input, reason}} =
-             Server.write_file(%{"synthetic" => %{"duration" => limit + 1}}, "never.mp4")
+             Server.write_file(%{"file" => "test/fixtures/mp4/missing.mp4"}, "never.mp4")
 
-    assert reason =~ "at most #{limit}"
+    assert reason =~ "does not exist"
+  end
+
+  # ffmpeg -f lavfi -i testsrc=d=1:s=64x64:r=5 -map 0 -map 0 -c:v libx264 -pix_fmt yuv420p two_videos.mp4
+  @tag :tmp_dir
+  test "writing a file from one with two video tracks is refused", %{tmp_dir: dir} do
+    input = %{"file" => "test/fixtures/mp4/two_videos.mp4"}
+
+    assert {:error, {:invalid_input, reason}} = Server.write_file(input, Path.join(dir, "t.mp4"))
+    assert reason =~ "more than one"
   end
 
   # ffmpeg -f lavfi -i sine=d=1 -c:a libopus -b:a 16k opus.mp4

@@ -19,6 +19,8 @@ defmodule StreamDoctor.Streamer.Pipeline do
   alias StreamDoctor.Streamer.Output.{MP4, RTMP}
   alias StreamDoctor.Streamer.{Input, Processing}
 
+  @file_kinds %{Membrane.AAC => :audio, Membrane.H264 => :video, Membrane.H265 => :video}
+
   @spec start_link(keyword()) :: Membrane.Pipeline.on_start()
   def start_link(opts) do
     Membrane.Pipeline.start_link(__MODULE__, opts)
@@ -44,13 +46,9 @@ defmodule StreamDoctor.Streamer.Pipeline do
 
   @impl true
   def handle_child_notification({:new_tracks, tracks}, :demuxer, _ctx, state) do
-    track_builders = Input.File.tracks(tracks)
-
-    if state.path && map_size(track_builders) < length(tracks) do
-      reason = "the file has a track that is not H264 or H265 video or AAC audio"
-      {[terminate: {:shutdown, reason}], state}
-    else
-      stream(track_builders, %{}, state)
+    case state.path && unwritable_tracks(tracks) do
+      reason when is_binary(reason) -> {[terminate: {:shutdown, reason}], state}
+      _writable -> tracks |> Input.File.tracks() |> stream(%{}, state)
     end
   end
 
@@ -109,6 +107,16 @@ defmodule StreamDoctor.Streamer.Pipeline do
     spec = track_builders |> Processing.tracks(config) |> link(state)
 
     {[spec: spec], %{state | awaiting_tracks: track_builders |> Map.keys() |> MapSet.new()}}
+  end
+
+  defp unwritable_tracks(tracks) do
+    kinds = Enum.map(tracks, fn {_id, %format{}} -> Map.get(@file_kinds, format) end)
+
+    cond do
+      nil in kinds -> "the file has a track that is not H264 or H265 video or AAC audio"
+      kinds != Enum.uniq(kinds) -> "the file has more than one video or audio track"
+      true -> nil
+    end
   end
 
   defp link(tracks, %{path: path}) when is_binary(path), do: MP4.link(tracks, path)

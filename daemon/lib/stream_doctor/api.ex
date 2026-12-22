@@ -84,8 +84,7 @@ defmodule StreamDoctor.Api do
   post "/files" do
     case conn.body_params do
       %{"input" => input} ->
-        path =
-          Path.join(System.tmp_dir!(), "stream_doctor-#{System.unique_integer([:positive])}.mp4")
+        path = Path.join(System.tmp_dir!(), "stream_doctor-#{UUID.uuid4()}.mp4")
 
         try do
           case Server.write_file(input, path) do

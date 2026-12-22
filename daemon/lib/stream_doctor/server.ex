@@ -392,15 +392,14 @@ defmodule StreamDoctor.Server do
   end
 
   defp parse_file_input(input) do
-    max_duration = Application.fetch_env!(:stream_doctor, :max_file_duration_s)
-
     case parse_input(input) do
       {:ok, {:synthetic, %{duration: nil}}} ->
         {:error, {:invalid_input, "synthetic.duration is required to write a file"}}
 
-      {:ok, {:synthetic, %{duration: duration}}} when duration > max_duration ->
-        {:error,
-         {:invalid_input, "synthetic.duration is at most #{max_duration} to write a file"}}
+      {:ok, {:file, path}} = parsed ->
+        if File.regular?(path),
+          do: parsed,
+          else: {:error, {:invalid_input, "input.file #{path} does not exist"}}
 
       result ->
         result
