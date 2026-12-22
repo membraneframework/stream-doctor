@@ -1,0 +1,7 @@
+<video muted autoplay></video>
+<script type="module">
+  import Hls from "https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.mjs";
+  const hls = new Hls();
+  hls.loadSource("index.m3u8");
+  hls.attachMedia(document.querySelector("video"));
+</script>
