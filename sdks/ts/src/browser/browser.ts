@@ -98,9 +98,10 @@ async function listen(
 }
 
 /**
- * Calls `onMarkerPlayed` with the arguments of `Viewer.playerMarker` for every marked frame `video`
- * shows, until the returned function is called. With `audio` also for every audio symbol it plays,
- * which needs a secure context and an unmuted `video` that may play without a user gesture.
+ * Calls `onMarkerPlayed` for every marked frame `video` shows, with its media time and its display
+ * time (Unix epoch milliseconds), until the returned function is called. With `audio` also for
+ * every audio symbol it plays, which needs a secure context and an unmuted `video` that may play
+ * without a user gesture.
  */
 export function watch(
   video: HTMLVideoElement,

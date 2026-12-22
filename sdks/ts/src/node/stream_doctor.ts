@@ -502,7 +502,7 @@ class Viewer {
   }
 
   /** Reports that a player played video frame or audio symbol `number` at `mediaTimeMs` of its media timeline, and showed the frame at `atMs` (Unix epoch milliseconds), for the `player_desync` and `player_latency` metrics. */
-  async playerMarker(
+  private async playerMarker(
     track: "video" | "audio",
     number: number,
     mediaTimeMs: number,
