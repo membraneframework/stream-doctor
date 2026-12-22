@@ -12,20 +12,14 @@ let wasmReady: Promise<unknown> | undefined;
 
 const MAX_ERROR_STREAK = 8;
 
-const TAP = `registerProcessor("stream-doctor-tap", class extends AudioWorkletProcessor {
-  process([input], [output]) {
-    input.forEach((channel, i) => output[i].set(channel));
-    if (input[0]) this.port.postMessage([currentFrame, input[0]]);
-    return true;
-  }
-});`;
-
 async function watchAudio(
   ctx: AudioContext,
   video: HTMLVideoElement,
   onSymbolPlayed: (symbolNumber: number, mediaTimeMs: number) => void
 ) {
-  await ctx.audioWorklet.addModule("data:text/javascript," + encodeURIComponent(TAP));
+  // Playwright routes do not see the requests of a worklet, so the page fetches the module itself.
+  const module = await fetch(new URL("./tap.js", import.meta.url));
+  await ctx.audioWorklet.addModule(URL.createObjectURL(await module.blob()));
   if (ctx.state === "closed") return;
   if (ctx.state === "suspended") {
     console.warn("stream-doctor: no audio markers until the page may play audio");
