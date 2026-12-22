@@ -20,7 +20,7 @@ const TAP = `registerProcessor("stream-doctor-tap", class extends AudioWorkletPr
   }
 });`;
 
-async function listen(
+async function watchAudio(
   ctx: AudioContext,
   video: HTMLVideoElement,
   onSymbolPlayed: (symbolNumber: number, mediaTimeMs: number) => void
@@ -97,27 +97,12 @@ async function listen(
   };
 }
 
-/**
- * Calls `onMarkerPlayed` for every marked frame `video` shows, with its media time and its display
- * time (Unix epoch milliseconds), until the returned function is called. Also for every audio symbol
- * it plays, which needs a secure context and an unmuted `video` that may play without a user
- * gesture.
- */
-export function watch(
+function watchVideo(
   video: HTMLVideoElement,
-  onMarkerPlayed: (
-    track: "video" | "audio",
-    number: number,
-    mediaTimeMs: number,
-    atMs?: number
-  ) => void | Promise<void>
+  onFrameShown: (frameNumber: number, mediaTimeMs: number, atMs: number) => void
 ): () => void {
-  wasmReady ??= init();
-  let stopped = false;
-  let stopHandle: number | undefined;
   let bar: OffscreenCanvasRenderingContext2D | undefined;
   let warnedSize: string | null = null;
-  const ctx = new AudioContext();
 
   const decodeFrame = ({ width, height }: VideoFrameCallbackMetadata): number | null => {
     let barTop: number;
@@ -148,35 +133,59 @@ export function watch(
     }
   };
 
+  const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
+    let frameNumber: number | null;
+    try {
+      frameNumber = decodeFrame(metadata);
+    } catch (e) {
+      // A wasm panic or an unreadable canvas fails the same way on every frame.
+      console.error("stream-doctor: stopped watching the video:", e);
+      return;
+    }
+    if (frameNumber !== null) {
+      const atMs = Math.round(metadata.expectedDisplayTime - performance.now() + Date.now());
+      onFrameShown(frameNumber, metadata.mediaTime * 1000, atMs);
+    }
+    handle = video.requestVideoFrameCallback(onFrame);
+  };
+
+  let handle = video.requestVideoFrameCallback(onFrame);
+  return () => video.cancelVideoFrameCallback(handle);
+}
+
+/**
+ * Calls `onMarkerPlayed` for every marked frame `video` shows, with its media time and its display
+ * time (Unix epoch milliseconds), until the returned function is called. Also for every audio symbol
+ * it plays, which needs a secure context and an unmuted `video` that may play without a user
+ * gesture.
+ */
+export function watch(
+  video: HTMLVideoElement,
+  onMarkerPlayed: (
+    track: "video" | "audio",
+    number: number,
+    mediaTimeMs: number,
+    atMs?: number
+  ) => void | Promise<void>
+): () => void {
+  wasmReady ??= init();
+  let stopped = false;
+  let stopVideo: (() => void) | undefined;
+  const ctx = new AudioContext();
+
   const report = (callback: () => void | Promise<void>) => {
     Promise.resolve()
       .then(callback)
       .catch((e) => console.warn("stream-doctor: reporting failed:", e));
   };
 
-  const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
-    if (stopped) return;
-    let frameNumber: number | null;
-    try {
-      frameNumber = decodeFrame(metadata);
-    } catch (e) {
-      // A wasm panic or an unreadable canvas fails the same way on every frame.
-      stopped = true;
-      console.error("stream-doctor: stopped watching the video:", e);
-      return;
-    }
-    if (frameNumber !== null) {
-      const atMs = Math.round(metadata.expectedDisplayTime - performance.now() + Date.now());
-      report(() => onMarkerPlayed("video", frameNumber, metadata.mediaTime * 1000, atMs));
-    }
-    stopHandle = video.requestVideoFrameCallback(onFrame);
-  };
-
   wasmReady.then(
     () => {
       if (stopped) return;
-      stopHandle = video.requestVideoFrameCallback(onFrame);
-      listen(ctx, video, (symbolNumber, mediaTimeMs) =>
+      stopVideo = watchVideo(video, (frameNumber, mediaTimeMs, atMs) =>
+        report(() => onMarkerPlayed("video", frameNumber, mediaTimeMs, atMs))
+      );
+      watchAudio(ctx, video, (symbolNumber, mediaTimeMs) =>
         report(() => onMarkerPlayed("audio", symbolNumber, mediaTimeMs))
       ).catch((e) => console.error("stream-doctor: cannot listen to the audio:", e));
     },
@@ -185,7 +194,7 @@ export function watch(
 
   return () => {
     stopped = true;
-    if (stopHandle !== undefined) video.cancelVideoFrameCallback(stopHandle);
+    stopVideo?.();
     void ctx.close();
   };
 }
