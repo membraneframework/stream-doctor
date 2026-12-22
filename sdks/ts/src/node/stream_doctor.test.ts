@@ -283,7 +283,9 @@ test("attachPlayer reports the frames a page shows and serves it the browser SDK
     },
     route: async (_url: string, handler: (route: any) => unknown) =>
       handler({
-        request: () => ({ url: () => "http://player/__stream_doctor__/src/browser/browser.ts" }),
+        request: () => ({
+          url: () => "http://player/__stream_doctor__/src/browser/player_markers.ts",
+        }),
         fulfill: ({ path }: { path: string }) => (served = path),
       }),
   };

@@ -510,7 +510,7 @@ class Viewer {
       return route.fulfill({ path: fileURLToPath(new URL(`../../${file}`, import.meta.url)) });
     });
     await video.evaluate(async (element) => {
-      const { watch } = await import("/__stream_doctor__/dist/browser/browser.js" as string);
+      const { watch } = await import("/__stream_doctor__/dist/browser/player_markers.js" as string);
       watch(element, (globalThis as any).streamDoctorMarker);
     });
   }
