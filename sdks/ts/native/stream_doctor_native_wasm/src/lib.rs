@@ -17,6 +17,8 @@ pub fn bar_top_row(width: u32, height: u32) -> Option<u32> {
 
 const MAX_FAILED_SYMBOLS: u32 = 8;
 
+// TODO: move this to stream_doctor_native, so the daemon's MarkerDecoder can use it instead of its
+// own copy of the same loop.
 #[wasm_bindgen]
 pub struct ToneReader {
     tone: Tone,
