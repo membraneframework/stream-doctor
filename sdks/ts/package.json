@@ -12,10 +12,6 @@
     ".": {
       "types": "./dist/node/stream_doctor.d.ts",
       "default": "./dist/node/stream_doctor.js"
-    },
-    "./browser": {
-      "types": "./dist/browser/player_markers.d.ts",
-      "default": "./dist/browser/player_markers.js"
     }
   },
   "types": "./dist/node/stream_doctor.d.ts",
