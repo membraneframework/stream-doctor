@@ -511,7 +511,7 @@ class Viewer {
     });
     await video.evaluate(async (element) => {
       const { watch } = await import("/__stream_doctor__/dist/browser/player_markers.js" as string);
-      watch(element, (globalThis as any).streamDoctorMarker);
+      await watch(element, (globalThis as any).streamDoctorMarker);
     });
   }
 
