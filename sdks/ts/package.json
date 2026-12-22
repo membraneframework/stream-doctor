@@ -10,15 +10,15 @@
   "type": "module",
   "exports": {
     ".": {
-      "types": "./dist/stream_doctor.d.ts",
-      "default": "./dist/stream_doctor.js"
+      "types": "./dist/node/stream_doctor.d.ts",
+      "default": "./dist/node/stream_doctor.js"
     },
     "./browser": {
-      "types": "./dist/browser.d.ts",
-      "default": "./dist/browser.js"
+      "types": "./dist/browser/browser.d.ts",
+      "default": "./dist/browser/browser.js"
     }
   },
-  "types": "./dist/stream_doctor.d.ts",
+  "types": "./dist/node/stream_doctor.d.ts",
   "files": [
     "dist",
     "wasm"
@@ -27,10 +27,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && tsc -p tsconfig.browser.build.json",
+    "build": "rm -rf dist && tsc -p src/node/tsconfig.build.json && tsc -p src/browser",
     "prepack": "npm run build:wasm && npm run build",
-    "test": "node --test src/*.test.ts",
-    "lint": "tsc --noEmit && tsc --noEmit -p tsconfig.browser.json && eslint src && prettier --check src",
+    "test": "node --test src/node/*.test.ts",
+    "lint": "tsc -p src/node && tsc --noEmit -p src/browser && eslint src && prettier --check src",
     "format": "prettier --write src",
     "build:wasm": "cargo build --release --target wasm32-unknown-unknown -p stream_doctor_native_wasm && wasm-bindgen --target web --out-dir wasm ../../target/wasm32-unknown-unknown/release/stream_doctor_native_wasm.wasm"
   },

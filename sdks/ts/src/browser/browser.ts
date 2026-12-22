@@ -6,7 +6,7 @@ import init, {
   toneOffset,
   toneScanSymbols,
   toneSymbolBytes,
-} from "../wasm/stream_doctor_native_wasm.js";
+} from "../../wasm/stream_doctor_native_wasm.js";
 
 let wasmReady: Promise<unknown> | undefined;
 

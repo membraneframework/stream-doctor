@@ -283,7 +283,7 @@ test("watch reports the frames a page shows and serves it the browser SDK", asyn
     },
     route: async (_url: string, handler: (route: any) => unknown) =>
       handler({
-        request: () => ({ url: () => "http://player/__stream_doctor__/src/browser.ts" }),
+        request: () => ({ url: () => "http://player/__stream_doctor__/src/browser/browser.ts" }),
         fulfill: ({ path }: { path: string }) => (served = path),
       }),
   };

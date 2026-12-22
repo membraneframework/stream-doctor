@@ -1,9 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "lib": ["es2024", "dom"],
-    "types": []
-  },
-  "include": ["src/browser.ts"],
-  "exclude": []
-}

@@ -522,10 +522,10 @@ class Viewer {
     await page.exposeFunction("streamDoctorMarker", this.playerMarker.bind(this));
     await page.route("**/__stream_doctor__/**", (route) => {
       const file = new URL(route.request().url()).pathname.split("/__stream_doctor__/")[1];
-      return route.fulfill({ path: fileURLToPath(new URL(`../${file}`, import.meta.url)) });
+      return route.fulfill({ path: fileURLToPath(new URL(`../../${file}`, import.meta.url)) });
     });
     await video.evaluate(async (element, audio) => {
-      const { watch } = await import("/__stream_doctor__/dist/browser.js" as string);
+      const { watch } = await import("/__stream_doctor__/dist/browser/browser.js" as string);
       watch(element, (globalThis as any).streamDoctorMarker, { audio });
     }, audio);
   }
