@@ -477,7 +477,7 @@ export interface VideoLocator {
     exposeFunction(name: string, callback: (...args: any[]) => unknown): Promise<unknown>;
     route(url: string, handler: (route: any) => unknown): Promise<unknown>;
   };
-  evaluate(pageFunction: (video: any, arg: any) => unknown, arg: unknown): Promise<unknown>;
+  evaluate(pageFunction: (video: any) => unknown): Promise<unknown>;
 }
 
 /** A viewer of a session. */
@@ -501,33 +501,18 @@ class Viewer {
     return metrics;
   }
 
-  /** Reports that a player played video frame or audio symbol `number` at `mediaTimeMs` of its media timeline, and showed the frame at `atMs` (Unix epoch milliseconds), for the `player_desync` and `player_latency` metrics. */
-  private async playerMarker(
-    track: "video" | "audio",
-    number: number,
-    mediaTimeMs: number,
-    atMs?: number
-  ): Promise<void> {
-    await api(
-      "POST",
-      `/viewers/${this.id}/player_marker`,
-      { track, number, media_time_ms: mediaTimeMs, at_ms: atMs },
-      this.daemonUrl
-    );
-  }
-
-  /** Reports the frames `video` shows on a Playwright page for the `player_latency` metric, and with `audio` the sound it plays for `player_desync`. */
-  async watch(video: VideoLocator, { audio = false }: { audio?: boolean } = {}): Promise<void> {
+  /** Reports what `video` plays on a Playwright page, for the `player_latency` metric and, when the video is unmuted, `player_desync`. */
+  async watch(video: VideoLocator): Promise<void> {
     const page = video.page();
     await page.exposeFunction("streamDoctorMarker", this.playerMarker.bind(this));
     await page.route("**/__stream_doctor__/**", (route) => {
       const file = new URL(route.request().url()).pathname.split("/__stream_doctor__/")[1];
       return route.fulfill({ path: fileURLToPath(new URL(`../../${file}`, import.meta.url)) });
     });
-    await video.evaluate(async (element, audio) => {
+    await video.evaluate(async (element) => {
       const { watch } = await import("/__stream_doctor__/dist/browser/browser.js" as string);
-      watch(element, (globalThis as any).streamDoctorMarker, { audio });
-    }, audio);
+      watch(element, (globalThis as any).streamDoctorMarker);
+    });
   }
 
   /** Resolves once the viewer ends, fails or is stopped, calling `onUpdate` with each polled state. */
@@ -555,6 +540,21 @@ class Viewer {
       this.daemonUrl
     );
     return metrics;
+  }
+
+  /** Reports that a player played video frame or audio symbol `number` at `mediaTimeMs` of its media timeline, and showed the frame at `atMs` (Unix epoch milliseconds), for the `player_desync` and `player_latency` metrics. */
+  private async playerMarker(
+    track: "video" | "audio",
+    number: number,
+    mediaTimeMs: number,
+    atMs?: number
+  ): Promise<void> {
+    await api(
+      "POST",
+      `/viewers/${this.id}/player_marker`,
+      { track, number, media_time_ms: mediaTimeMs, at_ms: atMs },
+      this.daemonUrl
+    );
   }
 }
 

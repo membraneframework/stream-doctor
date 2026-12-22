@@ -99,9 +99,9 @@ async function listen(
 
 /**
  * Calls `onMarkerPlayed` for every marked frame `video` shows, with its media time and its display
- * time (Unix epoch milliseconds), until the returned function is called. With `audio` also for
- * every audio symbol it plays, which needs a secure context and an unmuted `video` that may play
- * without a user gesture.
+ * time (Unix epoch milliseconds), until the returned function is called. Also for every audio symbol
+ * it plays, which needs a secure context and an unmuted `video` that may play without a user
+ * gesture.
  */
 export function watch(
   video: HTMLVideoElement,
@@ -110,15 +110,14 @@ export function watch(
     number: number,
     mediaTimeMs: number,
     atMs?: number
-  ) => void | Promise<void>,
-  { audio = false }: { audio?: boolean } = {}
+  ) => void | Promise<void>
 ): () => void {
   wasmReady ??= init();
   let stopped = false;
   let stopHandle: number | undefined;
   let bar: OffscreenCanvasRenderingContext2D | undefined;
   let warnedSize: string | null = null;
-  const ctx = audio ? new AudioContext() : undefined;
+  const ctx = new AudioContext();
 
   const decodeFrame = ({ width, height }: VideoFrameCallbackMetadata): number | null => {
     let barTop: number;
@@ -177,11 +176,9 @@ export function watch(
     () => {
       if (stopped) return;
       stopHandle = video.requestVideoFrameCallback(onFrame);
-      if (ctx) {
-        listen(ctx, video, (symbolNumber, mediaTimeMs) =>
-          report(() => onMarkerPlayed("audio", symbolNumber, mediaTimeMs))
-        ).catch((e) => console.error("stream-doctor: cannot listen to the audio:", e));
-      }
+      listen(ctx, video, (symbolNumber, mediaTimeMs) =>
+        report(() => onMarkerPlayed("audio", symbolNumber, mediaTimeMs))
+      ).catch((e) => console.error("stream-doctor: cannot listen to the audio:", e));
     },
     (e) => console.error("stream-doctor: cannot load the wasm decoder:", e)
   );
@@ -189,6 +186,6 @@ export function watch(
   return () => {
     stopped = true;
     if (stopHandle !== undefined) video.cancelVideoFrameCallback(stopHandle);
-    void ctx?.close();
+    void ctx.close();
   };
 }
