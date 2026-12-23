@@ -36,13 +36,15 @@ defmodule StreamDoctor.Probe.Audio.Tone do
   defdelegate find_alignment(tone, buffer), to: Native, as: :tone_find_alignment
 
   @spec decode(t(), binary()) ::
-          {:ok, non_neg_integer()} | {:error, :markers_not_found | :parity_mismatch}
+          {:ok, non_neg_integer()} | {:error, :markers_not_found | :ambiguous_symbol}
   defdelegate decode(tone, window), to: Native, as: :tone_decode
 
   @doc """
-  Tells how many samples after the start of `window` the symbol really starts, or nil when the
-  window does not say.
+  Tells how many samples after the start of `window` the symbol really starts, or `:unknown` when
+  the window does not say.
   """
-  @spec offset(t(), binary(), non_neg_integer()) :: integer() | nil
-  defdelegate offset(tone, window, symbol_number), to: Native, as: :tone_offset
+  @spec offset_samples(t(), binary(), non_neg_integer()) :: integer() | :unknown
+  def offset_samples(tone, window, symbol_number) do
+    Native.tone_offset_samples(tone, window, symbol_number) || :unknown
+  end
 end

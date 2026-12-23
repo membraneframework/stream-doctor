@@ -132,7 +132,7 @@ defmodule StreamDoctor.Probe.Audio.MarkerDecoder do
         Membrane.Logger.warning("Failed to decode audio symbol: #{inspect(reason)}")
 
       {{:ok, symbol_number}, collector} ->
-        pts = symbol_pts(state, Tone.offset(state.tone, window, symbol_number))
+        pts = symbol_pts(state, Tone.offset_samples(state.tone, window, symbol_number))
         Collector.record(collector, {:audio_symbol_received, symbol_number, pts})
 
       {{:error, reason}, _collector} ->
@@ -155,8 +155,9 @@ defmodule StreamDoctor.Probe.Audio.MarkerDecoder do
     end
   end
 
-  @spec symbol_pts(state(), integer() | nil) :: Membrane.Time.t() | nil
-  defp symbol_pts(%{anchor_pts: anchor_pts}, offset) when anchor_pts == nil or offset == nil do
+  @spec symbol_pts(state(), integer() | :unknown) :: Membrane.Time.t() | nil
+  defp symbol_pts(%{anchor_pts: anchor_pts}, offset)
+       when anchor_pts == nil or offset == :unknown do
     nil
   end
 

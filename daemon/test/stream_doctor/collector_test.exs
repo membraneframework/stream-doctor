@@ -3,6 +3,7 @@ defmodule StreamDoctor.CollectorTest do
 
   alias StreamDoctor.Collector
   alias StreamDoctor.Metric
+  alias StreamDoctor.Probe.Audio.Tone
 
   test "folds reported events and serves reports" do
     {:ok, collector} =
@@ -25,7 +26,8 @@ defmodule StreamDoctor.CollectorTest do
       )
     end
 
-    Collector.record(collector, {:audio_symbol_received, 1, Membrane.Time.milliseconds(90)})
+    symbol_pts = Membrane.Time.milliseconds(Tone.symbol_ms())
+    Collector.record(collector, {:audio_symbol_received, 1, symbol_pts})
     Collector.record(collector, {:first_frame_arrived, 1_700})
     Collector.record(collector, {:segment_available, 4, 1_000})
 
