@@ -1,7 +1,9 @@
 # stream-doctor
 
-Playwright for your video pipeline: publish a marked stream into your
-pipeline, watch what comes out and assert on the metrics.
+stream-doctor is a testing tool for live video pipelines, like Playwright but
+for streams. It publishes a marked stream into your pipeline, watches what
+comes out and reports metrics you can assert on, such as sync, latency and
+missing frames.
 
 ```sh
 npm install stream-doctor@alpha
