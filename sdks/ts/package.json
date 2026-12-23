@@ -28,7 +28,8 @@
     "test": "node --test src/node/*.test.ts",
     "lint": "tsc -p src/node && tsc --noEmit -p src/browser && eslint src && prettier --check src",
     "format": "prettier --write src",
-    "build:wasm": "cargo build --release --target wasm32-unknown-unknown -p stream_doctor_native_wasm && wasm-bindgen --target web --out-dir wasm ../../target/wasm32-unknown-unknown/release/stream_doctor_native_wasm.wasm"
+    "build:wasm": "cargo build --release --target wasm32-unknown-unknown -p stream_doctor_native_wasm && wasm-bindgen --target web --out-dir wasm ../../target/wasm32-unknown-unknown/release/stream_doctor_native_wasm.wasm",
+    "docs": "typedoc src/node/stream_doctor.ts --tsconfig src/node/tsconfig.build.json --out docs"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
@@ -36,6 +37,7 @@
     "eslint": "^9.0.0",
     "globals": "^16.0.0",
     "prettier": "^3.0.0",
+    "typedoc": "^0.28.20",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.70.0"
   }

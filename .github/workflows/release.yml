@@ -2,7 +2,8 @@ name: Release
 
 # Builds the daemon on every supported platform and, for a `v*` tag matching
 # package.json, publishes @stream-doctor/<platform> for each of them followed
-# by the stream-doctor wrapper. A manual run only builds.
+# by the stream-doctor wrapper. A stable tag also publishes the API docs to
+# GitHub Pages. A manual run only builds.
 
 on:
   push:
@@ -183,3 +184,32 @@ jobs:
           else
             npm publish --provenance --access public --tag "$DIST_TAG"
           fi
+
+  docs:
+    needs: publish
+    if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdks/ts
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: sdks/ts/package-lock.json
+      - run: npm ci
+      - run: npm run docs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sdks/ts/docs
+      - id: deployment
+        uses: actions/deploy-pages@v4
