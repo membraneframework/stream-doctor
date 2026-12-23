@@ -52,7 +52,7 @@ Tell us how you test your pipelines today in
 <details>
 <summary>The viewer metrics from the frame dropping run above</summary>
 
-Each `events` list keeps the 10 newest. An audio frame is one 30 ms marker.
+Each `events` list keeps the 10 newest. An audio frame is one 90 ms marker.
 
 ```json
 {
