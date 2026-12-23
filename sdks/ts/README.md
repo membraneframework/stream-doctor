@@ -1,7 +1,7 @@
 # stream-doctor
 
-stream-doctor is a testing tool for live video infra, like Playwright but for
-streams. It publishes a marked stream into your infra, watches what comes out
+stream-doctor is a testing tool for streaming infrastructure, like Playwright
+but for streams. It publishes a marked stream into your infra, watches what comes out
 and reports metrics you can assert on, such as sync, latency and missing
 frames. Today it publishes H.264 and AAC over RTMP or RTMPS and watches HLS,
 read by the daemon or played in a real browser.

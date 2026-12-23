@@ -1,7 +1,7 @@
 # stream-doctor
 
-**Playwright for your video infra.** stream-doctor publishes a marked
-stream into your infra, watches what comes out and reports metrics you can
+**Playwright for your streaming infrastructure.** stream-doctor publishes a
+marked stream into your infra, watches what comes out and reports metrics you can
 assert on. Regressions in sync, latency or frame delivery then fail in CI
 instead of waiting for a manual check before a release.
 
@@ -9,12 +9,12 @@ instead of waiting for a manual check before a release.
 [![CI](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml)
 
 <p align="center">
-  <img src="assets/frames_demo.webp" alt="stream-doctor passing against a healthy RTMP to HLS infra and failing against one that drops video frames" width="800">
+  <img src="assets/frames_demo.webp" alt="stream-doctor passing against a healthy RTMP to HLS setup and failing against one that drops video frames" width="800">
 </p>
 
 <p align="center">
   <sub>Two runs of <a href="examples/frames.ts">examples/frames.ts</a>, shown
-  side by side. The infra on the right drops a fifth of the video frames.
+  side by side. The setup on the right drops a fifth of the video frames.
   stream-doctor counts the missing frames and fails the test.</sub>
 </p>
 
@@ -250,12 +250,12 @@ something else publishes the stream, pass
 30 fps, 48 kHz mono AAC, never ending. `streamer.status()` reports the input
 as the daemon resolved it, with every default filled in.
 
-To try it against a local infra, clone the repository and start one of the
+To try it against a local setup, clone the repository and start one of the
 examples (they need ffmpeg and python3):
 
 ```sh
 npm install --no-save stream-doctor@alpha # the examples import the package
-examples/working_infra.sh # a local RTMP -> HLS infra to measure against
+examples/working_infra.sh # a local RTMP -> HLS setup to measure against
 ```
 
 Then, in a second terminal, run `node examples/frames.ts` (Node 22.18+ runs
