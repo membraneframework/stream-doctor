@@ -66,7 +66,7 @@ export type AudioProfile = "mpeg4_lc" | "mpeg2_lc";
 export type SampleRate = 12000 | 16000 | 24000 | 32000 | 44100 | 48000 | 64000 | 88200;
 
 /**
- * Settings for a synthetic input; anything left out keeps the daemon default.
+ * Settings for a synthetic input. Anything left out keeps the daemon default.
  * @category Streamer input
  */
 export interface SyntheticInput {
@@ -83,7 +83,7 @@ export interface SyntheticInput {
     bitrate?: number;
   };
   audio?: { sample_rate?: SampleRate; bitrate?: number; profile?: AudioProfile };
-  /** Seconds to stream; omitted means the stream never ends. */
+  /** Seconds to stream. When omitted, the stream never ends. */
   duration?: number;
 }
 
@@ -172,7 +172,7 @@ export interface PlayerLatency {
 }
 
 /**
- * How far audio runs ahead of video, as a viewer measures it; negative when it lags.
+ * How far audio runs ahead of video, as a viewer measures it. Negative when audio lags.
  * @category Metrics
  */
 export interface Desync {
@@ -182,7 +182,7 @@ export interface Desync {
 }
 
 /**
- * Time from the streamer starting to the first segment appearing; needs `addViewer()` before `startStreamer()`.
+ * Time from the streamer starting to the first segment appearing. Needs `addViewer()` before `startStreamer()`.
  * @category Metrics
  */
 export interface TimeToFirstFrame {
@@ -266,7 +266,7 @@ export interface PlaylistRequests {
 }
 
 /**
- * How long the media playlist goes without a new segment; `stale` counts ages past 1.5 target durations.
+ * How long the media playlist goes without a new segment. `stale` counts ages past 1.5 target durations.
  * @category Metrics
  */
 export interface PlaylistAge {
@@ -283,7 +283,7 @@ export interface PlaylistAge {
  */
 export interface ContentFaults {
   /**
-   * `min`, `max`, `median`, `avg`, `std_dev` and `total` of all faults;
+   * `min`, `max`, `median`, `avg`, `std_dev` and `total` of all faults.
    * `null` until the track is decoded.
    */
   duration_ms: {
@@ -294,7 +294,7 @@ export interface ContentFaults {
     std_dev: number | null;
     total: number;
   } | null;
-  /** The newest ones, each with the pts it starts at; `null` until the track is decoded. */
+  /** The newest ones, each with the pts it starts at. `null` until the track is decoded. */
   events: { start_ms: number; duration_ms: number }[] | null;
 }
 
@@ -472,7 +472,7 @@ export async function session({
 }
 
 /**
- * Writes the marked synthetic stream, or a marked copy of your own MP4, to `path`, for platforms that only take a file; resolves once it is written.
+ * Writes the marked synthetic stream, or a marked copy of your own MP4, to `path`, and resolves once it is written. Use the file when the stream has to reach your infrastructure some other way than RTMP, for example published over MoQ with FFmpeg.
  * @param path - Where the MP4 is written.
  * @param input - A synthetic input with a `duration`, or the MP4 file to mark.
  * @param options - The same options as {@link session} takes.

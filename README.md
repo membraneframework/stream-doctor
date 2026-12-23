@@ -176,7 +176,7 @@ What is supported today:
 
 | | |
 | --- | --- |
-| Into your infrastructure | RTMP and RTMPS, or a marked MP4 file for platforms that only take a file |
+| Into your infrastructure | RTMP and RTMPS. For any other way in, write a marked MP4 file and publish it yourself, for example over MoQ with FFmpeg |
 | Out of your infrastructure | HLS with MPEG-TS or CMAF segments, read by the daemon or played in a real browser through Playwright |
 | Codecs | H.264 video and AAC audio |
 
