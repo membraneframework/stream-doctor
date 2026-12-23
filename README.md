@@ -243,8 +243,10 @@ measured, so strict TypeScript needs `?.` or `!`, as in the examples.
 Add the viewer before starting the streamer. A viewer added after the streamer
 cannot measure `time_to_first_frame` and reports `missed_first_frame`. When
 something else publishes the stream, pass
-`addViewer(hlsUrl, { externalStreamer: true })`. `time_to_first_frame` and
-`availability_latency` are then not measured.
+`addViewer(hlsUrl, { externalStreamer: true })`. `time_to_first_frame`,
+`availability_latency` and `player_latency` are then not measured. The same
+goes for a file from `writeMarkedFile` that you publish yourself, because the
+daemon does not know when each frame was sent.
 
 `{ synthetic: {} }` makes the daemon generate and mark both tracks: 640x360 at
 30 fps, 48 kHz mono AAC, never ending. `streamer.status()` reports the input

@@ -472,7 +472,7 @@ export async function session({
 }
 
 /**
- * Writes the marked synthetic stream, or a marked copy of your own MP4, to `path`, and resolves once it is written. Use the file when the stream has to reach your infrastructure some other way than RTMP, for example published over MoQ with FFmpeg.
+ * Writes the marked synthetic stream, or a marked copy of your own MP4, to `path`, and resolves once it is written. Use the file when the stream has to reach your infrastructure some other way than RTMP, for example published over MoQ with FFmpeg. Add the viewer with `externalStreamer` then, and expect no `time_to_first_frame`, `availability_latency` or `player_latency`, because the daemon does not know when each frame was sent.
  * @param path - Where the MP4 is written.
  * @param input - A synthetic input with a `duration`, or the MP4 file to mark.
  * @param options - The same options as {@link session} takes.
@@ -549,7 +549,7 @@ class Session {
    * Starts a viewer collecting metrics from the HLS playlist at `hlsUrl`.
    * @param hlsUrl - URL of the multivariant or media playlist. It does not have to be reachable yet: the daemon keeps requesting it for 2 minutes, and the viewer fails if no segment is listed by then.
    * @param options
-   * @param options.externalStreamer - Set when the stream is not published by this session, so `time_to_first_frame` and `availability_latency` are not measured.
+   * @param options.externalStreamer - Set when the stream is not published by this session, so `time_to_first_frame`, `availability_latency` and `player_latency` are not measured.
    */
   async addViewer(
     hlsUrl: string,
