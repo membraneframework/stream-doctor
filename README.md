@@ -30,10 +30,18 @@ expect(Math.abs(metrics.stream_desync.audio_ahead_ms.median)).toBeLessThan(50);
 expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
 ```
 
-Today it takes RTMP in and HLS out. What is planned is in the
-[Backlog milestone](https://github.com/membraneframework/stream-doctor/milestone/2).
 Tell us how you test your pipelines today in
 [discussion #16](https://github.com/membraneframework/stream-doctor/discussions/16).
+
+## What is supported
+
+| | Today |
+| --- | --- |
+| Into your pipeline | RTMP and RTMPS, or a marked MP4 file for platforms that only take a file |
+| Out of your pipeline | HLS with MPEG-TS or CMAF segments, read by the daemon or played in a real browser through Playwright |
+
+What is planned is in the
+[Backlog milestone](https://github.com/membraneframework/stream-doctor/milestone/2).
 
 ## What it measures
 

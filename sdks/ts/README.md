@@ -3,7 +3,8 @@
 stream-doctor is a testing tool for live video pipelines, like Playwright but
 for streams. It publishes a marked stream into your pipeline, watches what
 comes out and reports metrics you can assert on, such as sync, latency and
-missing frames.
+missing frames. Today it publishes over RTMP or RTMPS and watches HLS, read by
+the daemon or played in a real browser.
 
 ```sh
 npm install stream-doctor@alpha
