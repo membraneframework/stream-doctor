@@ -291,8 +291,8 @@ source. See the `examples` job in [`ci.yml`](.github/workflows/ci.yml).
 The daemon speaks JSON on 127.0.0.1:4040 (`STREAM_DOCTOR_HOST` and `PORT` to
 change them), so you can drive it without the SDK:
 
-* `POST /streamer` `{"input": {"synthetic": {}}, "rtmp_url": "rtmp://..."}` or
-  `{"input": {"file": "clip.mp4"}, ...}`,
+* `POST /streamer` `{"input": {"synthetic": {}}, "rtmp_url": "rtmp://..."}` or, to upload a file,
+  `curl -F 'input={"file":"clip.mp4"}' -F rtmp_url=rtmp://... -F file=@clip.mp4`,
   `GET /streamer`, `DELETE /streamer`,
 * `POST /viewers` `{"hls_url": "https://....m3u8"}`, with
   `"external_streamer": true` when something else publishes the stream,
