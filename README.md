@@ -1,7 +1,7 @@
 # stream-doctor
 
-**Playwright for your video pipeline.** stream-doctor publishes a marked
-stream into your pipeline, watches what comes out and reports metrics you can
+**Playwright for your video infra.** stream-doctor publishes a marked
+stream into your infra, watches what comes out and reports metrics you can
 assert on. Regressions in sync, latency or frame delivery then fail in CI
 instead of waiting for a manual check before a release.
 
@@ -9,12 +9,12 @@ instead of waiting for a manual check before a release.
 [![CI](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml)
 
 <p align="center">
-  <img src="assets/frames_demo.webp" alt="stream-doctor passing against a healthy RTMP to HLS pipeline and failing against one that drops video frames" width="800">
+  <img src="assets/frames_demo.webp" alt="stream-doctor passing against a healthy RTMP to HLS infra and failing against one that drops video frames" width="800">
 </p>
 
 <p align="center">
   <sub>Two runs of <a href="examples/frames.ts">examples/frames.ts</a>, shown
-  side by side. The pipeline on the right drops a fifth of the video frames.
+  side by side. The infra on the right drops a fifth of the video frames.
   stream-doctor counts the missing frames and fails the test.</sub>
 </p>
 
@@ -30,18 +30,11 @@ expect(Math.abs(metrics.stream_desync.audio_ahead_ms.median)).toBeLessThan(50);
 expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
 ```
 
-Tell us how you test your pipelines today in
-[discussion #16](https://github.com/membraneframework/stream-doctor/discussions/16).
-
-## What is supported
-
-| | Today |
-| --- | --- |
-| Into your pipeline | RTMP and RTMPS, or a marked MP4 file for platforms that only take a file |
-| Out of your pipeline | HLS with MPEG-TS or CMAF segments, read by the daemon or played in a real browser through Playwright |
-
+Today it takes RTMP or RTMPS in and HLS out, with H.264 video and AAC audio.
 What is planned is in the
 [Backlog milestone](https://github.com/membraneframework/stream-doctor/milestone/2).
+Tell us how you test your infra today in
+[discussion #16](https://github.com/membraneframework/stream-doctor/discussions/16).
 
 ## What it measures
 
@@ -165,7 +158,7 @@ Each `events` list keeps the 10 newest. An audio frame is one 90 ms marker.
 ```mermaid
 block-beta
   columns 7
-  S["Streamer"] space:2 P["Your pipeline"] space:2 V["Viewers"]
+  S["Streamer"] space:2 P["Your infra"] space:2 V["Viewers"]
   space:7
   space:3 M(["Metrics"]) space:3
   S -- "marked audio and video" --> P
@@ -176,8 +169,16 @@ block-beta
 
 The stream carries markers in both audio and video that identify each moment
 of the source. Because a viewer can recover the original position from what
-it receives, it can measure exactly what the pipeline did to the stream.
+it receives, it can measure exactly what the infra did to the stream.
 Built on the [Membrane Framework](https://membrane.stream).
+
+What is supported today:
+
+| | |
+| --- | --- |
+| Into your infra | RTMP and RTMPS, or a marked MP4 file for platforms that only take a file |
+| Out of your infra | HLS with MPEG-TS or CMAF segments, read by the daemon or played in a real browser through Playwright |
+| Codecs | H.264 video and AAC audio |
 
 ## Installation
 
@@ -216,7 +217,7 @@ with `session({ binary })`.
 ## Getting started
 
 A session groups one streamer and any number of viewers. The streamer sends
-marked media into your pipeline and each viewer collects metrics from an HLS
+marked media into your infra and each viewer collects metrics from an HLS
 URL:
 
 ```ts
@@ -249,12 +250,12 @@ something else publishes the stream, pass
 30 fps, 48 kHz mono AAC, never ending. `streamer.status()` reports the input
 as the daemon resolved it, with every default filled in.
 
-To try it against a local pipeline, clone the repository and start one of the
+To try it against a local infra, clone the repository and start one of the
 examples (they need ffmpeg and python3):
 
 ```sh
 npm install --no-save stream-doctor@alpha # the examples import the package
-examples/working_infra.sh # a local RTMP -> HLS pipeline to measure against
+examples/working_infra.sh # a local RTMP -> HLS infra to measure against
 ```
 
 Then, in a second terminal, run `node examples/frames.ts` (Node 22.18+ runs
@@ -273,7 +274,7 @@ Chrome and Playwright (`npm i playwright`).
 ## Running in CI
 
 The daemon binary arrives with the npm package, so a job only has to bring
-your pipeline up and run the tests:
+your infra up and run the tests:
 
 ```yaml
 jobs:
@@ -286,7 +287,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: |
-          ./start_pipeline.sh & # whatever starts your RTMP ingest and HLS output
+          ./start_infra.sh & # whatever starts your RTMP ingest and HLS output
           curl -s --retry 10 --retry-connrefused -o /dev/null http://127.0.0.1:8123/ # wait until it serves
           node --test
 ```
