@@ -71,3 +71,60 @@ jobs:
       - run: mix dialyzer
         env:
           MIX_ENV: dev
+
+  examples:
+    runs-on: ubuntu-24.04
+    env:
+      MIX_ENV: prod
+      BURRITO_TARGET: linux_x86
+      # the release workflow explains why CI has to be false for mix release
+      CI: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "28.3"
+          elixir-version: "1.19.3"
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: "0.16.0"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/cache@v4
+        with:
+          path: |
+            daemon/deps
+            daemon/_build
+          key: examples-${{ hashFiles('daemon/mix.lock') }}
+          restore-keys: examples-
+      - name: Build the daemon binary
+        working-directory: daemon
+        run: |
+          mix deps.get
+          rel/pack_host_erts.sh
+          mix release --overwrite --force
+          install -D burrito_out/stream_doctor_linux_x86 ../sdks/ts/npm/linux-x64/bin/stream_doctor
+      - name: Install the SDK the way npm would
+        run: |
+          (cd sdks/ts && npm ci && npm run build)
+          npm install --no-save ./sdks/ts ./sdks/ts/npm/linux-x64
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Pass against the working pipeline
+        run: |
+          examples/working_infra.sh &
+          infra=$!
+          curl -s --retry 10 --retry-connrefused -o /dev/null http://127.0.0.1:8123/
+          node examples/frames.ts
+          node examples/desync.ts
+          kill $infra
+          wait $infra || true
+      - name: Fail against the pipeline that drops frames
+        run: |
+          examples/dropping_infra.sh &
+          curl -s --retry 10 --retry-connrefused -o /dev/null http://127.0.0.1:8123/
+          status=0
+          node examples/frames.ts > frames.log || status=$?
+          cat frames.log
+          test $status -ne 0
+          grep -q 'Video frames: [1-9][0-9]* missing' frames.log

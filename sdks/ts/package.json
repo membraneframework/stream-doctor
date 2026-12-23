@@ -1,7 +1,7 @@
 {
   "name": "stream-doctor",
   "version": "0.2.0-alpha.2",
-  "description": "Automated end-to-end testing for video infrastructure (early proof of concept)",
+  "description": "Automated end-to-end testing for video infrastructure",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
