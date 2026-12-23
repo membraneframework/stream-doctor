@@ -103,6 +103,7 @@ defmodule StreamDoctor.MixProject do
       {:req, "~> 0.5"},
       {:plug, "~> 1.16"},
       {:bandit, "~> 1.5"},
+      {:elixir_uuid, "~> 1.2"},
       {:membrane_realtimer_plugin, "~> 0.11.1"},
       {:membrane_rtmp_plugin, "~> 0.29.6", override: true},
       {:membrane_h26x_plugin, "~> 0.12.1", override: true},

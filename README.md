@@ -1,66 +1,187 @@
 # stream-doctor
 
-<p align="center">
-  <img src="assets/demo.webp" alt="stream-doctor detecting a 500 ms audio delay in a buggy RTMP to HLS pipeline" width="800">
-</p>
-
-<p align="center">
-  <sub>The demo runs an RTMP to HLS pipeline that delays the audio track by
-  500 ms. A viewer of the output would notice that the lips are out of sync,
-  but not by how much. stream-doctor measures the mismatch and reports its
-  exact value.</sub>
-</p>
+**Playwright for your video pipeline.** stream-doctor publishes a marked
+stream into your pipeline, watches what comes out and reports metrics you can
+assert on. Regressions in sync, latency or frame delivery then fail in CI
+instead of waiting for a manual check before a release.
 
 [![npm](https://img.shields.io/npm/v/stream-doctor.svg)](https://www.npmjs.com/package/stream-doctor)
 [![CI](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml)
 
-Automated end-to-end testing for video infrastructure.
+<p align="center">
+  <img src="assets/frames_demo.webp" alt="stream-doctor passing against a healthy RTMP to HLS pipeline and failing against one that drops video frames" width="800">
+</p>
 
-> **Status: early proof of concept.** This repository shows the core idea
-> working on a single RTMP to HLS scenario with a handful of metrics. It is a
-> preview of the approach, not a finished product.
-> The planned scope, including a wider set of metrics,
-> chaos testing (packet loss, bandwidth limits, jitter), more ingest and
-> playback protocols, and SDKs for popular test runners, is described in
-> [issue #1](https://github.com/membraneframework/stream-doctor/issues/1).
-> Feedback on it is welcome.
+<p align="center">
+  <sub>Two runs of <a href="examples/frames.ts">examples/frames.ts</a>, shown
+  side by side. The pipeline on the right drops a fifth of the video frames.
+  stream-doctor counts the missing frames and fails the test.</sub>
+</p>
 
-> Join the conversation in
-> [discussion #16](https://github.com/membraneframework/stream-doctor/discussions/16).
+```ts
+const viewer = await session.addViewer(hlsUrl);
+const streamer = session.startStreamer(rtmpUrl, { synthetic: {} });
+await streamer.waitUntilLive();
+// ... let it measure ...
+const metrics = await viewer.stop();
 
-stream-doctor publishes a stream into your pipeline, watches what comes out the
-other end and turns the comparison into metrics you can assert on. The goal is
-that regressions in sync, latency, frame delivery or playback quality get
-caught by CI, not by someone clicking through a list of manual checks before a
-release.
+expect(metrics.frame_sequence.video.missing.total_count).toBe(0);
+expect(Math.abs(metrics.desync.audio_ahead_ms.median)).toBeLessThan(50);
+expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
+```
 
-Built on the [Membrane Framework](https://membrane.stream) and
-[Boombox](https://hexdocs.pm/boombox).
+Today it takes RTMP in and HLS out. What is planned is in the
+[Backlog milestone](https://github.com/membraneframework/stream-doctor/milestone/2).
+Tell us how you test your pipelines today in
+[discussion #16](https://github.com/membraneframework/stream-doctor/discussions/16).
 
-The project consists of:
+## What it measures
 
-* the daemon, a Mix project in [`daemon/`](daemon/), see its
-  [README](daemon/README.md) for building it from source,
-* the SDKs in [`sdks/`](sdks/), currently only [TypeScript](sdks/ts/).
+| Report | From | What it shows |
+|---|---|---|
+| `desync` | Viewer | Audio and video out of sync |
+| `frame_sequence` | Viewer | Video or audio frames missing, duplicated or reordered |
+| `time_to_first_frame` | Viewer | A slow start, from the streamer starting to the playlist listing its first segment |
+| `availability_latency` | Viewer | A long delay between sending a frame and the playlist listing its segment |
+| `playlist_age` | Viewer | A playlist that stops getting new segments |
+| `playlist_requests` | Viewer | Playlist reloads that fail, time out or respond slowly |
+| `content` | Viewer | A black picture or silent audio |
+| `playlist` | Viewer | The playlist's variants and their tracks |
+| `rtmp_publish` | Streamer | An ingest that refuses or drops the RTMP publish |
+
+<details>
+<summary>The viewer metrics from the frame dropping run above</summary>
+
+Each `events` list keeps the 10 newest. An audio frame is one 30 ms marker.
+
+```json
+{
+  "desync": {
+    "status": "measured",
+    "audio_ahead_ms": {
+      "max": 11, "min": -19, "median": -19, "avg": -18.9, "std_dev": 1.8,
+      "recent": [-19, -19, -19, -19, -19, -19, -19, -19, -19, -19]
+    },
+    "video_frame_duration_ms": 33
+  },
+  "time_to_first_frame": {"status": "measured", "value_ms": 3849},
+  "frame_sequence": {
+    "status": "measured",
+    "method": "markers",
+    "audio": {
+      "duplicated": {
+        "total_count": 2, "max_repeated": 1,
+        "events": [
+          {"count": 1, "frame": 0}, {"count": 1, "frame": 321}
+        ]
+      },
+      "missing": {
+        "total_count": 12, "max_in_a_row": 1,
+        "events": [
+          {"count": 1, "frame": 154}, {"count": 1, "frame": 160}, {"count": 1, "frame": 192},
+          {"count": 1, "frame": 288}, {"count": 1, "frame": 320}, {"count": 1, "frame": 384},
+          {"count": 1, "frame": 480}, {"count": 1, "frame": 538}, {"count": 1, "frame": 544},
+          {"count": 1, "frame": 576}
+        ]
+      },
+      "reordered": {"events": [], "total_count": 0, "max_depth": 0}
+    },
+    "video": {
+      "duplicated": {"events": [], "total_count": 0, "max_repeated": 0},
+      "missing": {
+        "total_count": 110, "max_in_a_row": 20,
+        "events": [
+          {"count": 20, "frame": 30}, {"count": 5, "frame": 85}, {"count": 5, "frame": 120},
+          {"count": 20, "frame": 180}, {"count": 5, "frame": 235}, {"count": 5, "frame": 270},
+          {"count": 20, "frame": 330}, {"count": 5, "frame": 385}, {"count": 5, "frame": 420},
+          {"count": 20, "frame": 480}
+        ]
+      },
+      "reordered": {"events": [], "total_count": 0, "max_depth": 0}
+    }
+  },
+  "availability_latency": {
+    "status": "measured",
+    "latency_ms": {
+      "max": 2046, "min": 903, "median": 1521, "avg": 1455.5, "std_dev": 425.9,
+      "recent": [1521, 1165, 1144, 1954, 903, 2046]
+    }
+  },
+  "playlist_requests": {
+    "status": "measured",
+    "requests": 8,
+    "timeouts": 0,
+    "failed": 0,
+    "http_statuses": {"200": 8},
+    "response_ms": {
+      "max": 3, "min": 1, "median": 2, "avg": 2, "std_dev": 0.7,
+      "recent": [2, 2, 3, 1, 2, 2, 3, 1]
+    }
+  },
+  "playlist_age": {
+    "status": "measured",
+    "stale": 0,
+    "age_ms": {
+      "max": 3477, "min": 1283, "median": 2641, "avg": 2583.5, "std_dev": 757.1,
+      "recent": [2641, 2311, 2312, 3477, 1283, 3477]
+    },
+    "current_age_ms": 0,
+    "target_duration_ms": 3000
+  },
+  "content": {
+    "status": "measured",
+    "audio": {
+      "silence": {
+        "events": [],
+        "duration_ms": {
+          "max": null, "min": null, "total": 0, "median": null, "avg": null, "std_dev": null
+        }
+      }
+    },
+    "video": {
+      "black": {
+        "events": [],
+        "duration_ms": {
+          "max": null, "min": null, "total": 0, "median": null, "avg": null, "std_dev": null
+        }
+      }
+    }
+  }
+}
+```
+
+</details>
+
+## How it works
+
+```mermaid
+block-beta
+  columns 7
+  S["Streamer"] space:2 P["Your pipeline"] space:2 V["Viewers"]
+  space:7
+  space:3 M(["Metrics"]) space:3
+  S -- "marked audio and video" --> P
+  P --> V
+  S -.-> M
+  V -.-> M
+```
+
+The stream carries markers in both audio and video that identify each moment
+of the source. Because a viewer can recover the original position from what
+it receives, it can measure exactly what the pipeline did to the stream.
+Built on the [Membrane Framework](https://membrane.stream).
 
 ## Installation
 
 Requires Node 20+.
 
 ```sh
-npm install stream-doctor
-```
-
-The upcoming 0.2.0 is available as an alpha. Its API differs from 0.1.0 and
-may still change before the final 0.2.0.
-
-```sh
 npm install stream-doctor@alpha
 ```
 
 This installs the TypeScript SDK. The SDK talks to the daemon, which does the
-actual streaming and measuring, so you also need to make sure it is available.
-There are three ways to do that.
+streaming and measuring. This README describes the 0.2.0 alpha, whose API
+differs from 0.1.0 and may still change.
 
 ### Precompiled daemon
 
@@ -76,95 +197,102 @@ brew install openssl@3
 ln -sf "$(brew --prefix openssl@3)"/lib/lib{ssl,crypto}.3.dylib "$(brew --prefix)/lib/"
 ```
 
-### Running the daemon from source
+### Daemon from source
 
-On other platforms, or to run the latest code, start the daemon from the Mix
-project in [`daemon/`](daemon/). This needs Elixir 1.19+, see
-[Running from source](daemon/README.md#running-from-source), then connect
-with `session({ daemonUrl: "http://localhost:4040" })`.
-
-### Building the daemon binary
-
-To get a standalone executable like the precompiled ones, see
-[Standalone binary](daemon/README.md#standalone-binary) and pass it with
-`session({ binary })`.
+On other platforms, or to run the latest code, either
+[run the daemon from source](daemon/README.md#running-from-source) and connect
+with `session({ daemonUrl: "http://localhost:4040" })`, or
+[build a standalone binary](daemon/README.md#standalone-binary) and pass it
+with `session({ binary })`.
 
 ## Getting started
 
-Tests are written the same way you already write browser tests. A session
-groups a streamer and any number of viewers, the streamer sends marked
-media into your infrastructure, and each viewer collects metrics from the
-playback URL your product exposes:
+A session groups one streamer and any number of viewers. The streamer sends
+marked media into your pipeline and each viewer collects metrics from an HLS
+URL:
 
 ```ts
 import * as stream_doc from "stream-doctor";
 
-const session = await stream_doc.session(); // spawns the bundled daemon on a free port
-const viewer = await session.addViewer(hlsUrl); // returns at once, then waits for the playlist
+const session = await stream_doc.session(); // spawns the bundled daemon on a free port, or pass { port }
+const viewer = await session.addViewer(hlsUrl); // returns at once, the daemon then waits for the playlist
 
 const streamer = session.startStreamer(rtmpUrl, { synthetic: {} }); // or { file: "clip.mp4" }
 await streamer.waitUntilLive();
 // ... let it measure ...
 const metrics = await viewer.stop();
+await session.close(); // stops the daemon it spawned
 
 expect(metrics.desync.status).toBe("measured"); // any test runner's assertion
-expect(metrics.time_to_first_frame.status).toBe("measured");
-
 expect(metrics.desync.audio_ahead_ms.max).toBeLessThan(50);
-expect(metrics.desync.audio_ahead_ms.min).toBeGreaterThan(-50);
-expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
-expect(metrics.frame_sequence.video.reordered.total_count).toBe(0);
 expect(metrics.frame_sequence.video.missing.total_count).toBe(0);
-expect(metrics.frame_sequence.video.duplicated.total_count).toBe(0);
-expect(metrics.frame_sequence.audio.missing.total_count).toBe(0);
 ```
 
-Adding the viewer before starting the streamer is what lets `time_to_first_frame` be measured: the
-moment a segment becomes available leaves no trace to read afterwards, so a
-viewer that joins a stream already running reports `missed_first_frame` instead of a number.
+Every metric is optional in the types and its values are `null` until
+measured, so strict TypeScript needs `?.` or `!`, as in the examples.
 
-The stream carries markers in both audio and video that identify each moment
-of the source. Because a viewer can recover the original position from what
-it receives, it can measure exactly what the pipeline did to the stream.
+Add the viewer before starting the streamer. A viewer added after the streamer
+cannot measure `time_to_first_frame` and reports `missed_first_frame`. When
+something else publishes the stream, pass
+`addViewer(hlsUrl, { externalStreamer: true })`. `time_to_first_frame` and
+`availability_latency` are then not measured.
 
-A synthetic input needs no media of your own: the daemon generates both tracks
-and marks them. `{ synthetic: {} }` gives 640x360 at 30 fps, 48 kHz mono AAC,
-and a stream that never ends.
+`{ synthetic: {} }` makes the daemon generate and mark both tracks: 640x360 at
+30 fps, 48 kHz mono AAC, never ending. `streamer.status()` reports the input
+as the daemon resolved it, with every default filled in.
 
-A `GET /streamer` reports the settings as the daemon resolved them, with every
-default filled in, so a test can assert on what it actually got.
-
-To try it against a local pipeline, start one of the examples (they need
-ffmpeg and python3):
+To try it against a local pipeline, clone the repository and start one of the
+examples (they need ffmpeg and python3):
 
 ```sh
+npm install --no-save stream-doctor@alpha # the examples import the package
 examples/working_infra.sh # a local RTMP -> HLS pipeline to measure against
 ```
 
-Then run a script like the one above against it, for example
-[`examples/desync.ts`](examples/desync.ts) with `node examples/desync.ts`.
-The example publishes an `.mp4` fixture, `test.mp4` in the current directory
-by default, or the path given as the first argument. The repository does not
-ship one, so bring any short file with both audio and video.
-`examples/buggy_infra.sh` is the same pipeline with the audio delayed by
-500 ms, which the check should catch.
+Then, in a second terminal, run `node examples/frames.ts` (Node 22.18+ runs
+TypeScript directly). It is a `node:test` test that passes when no video
+frames are missing. Against `examples/dropping_infra.sh`, which drops a fifth
+of the video frames, it fails.
 
-`session()` spawns the daemon bundled with the npm package on a free port,
-`session({ port })` picks the port and `session({ binary })` the executable.
-To use a daemon you started yourself, pass `session({ daemonUrl: "http://..." })`,
-then nothing is spawned.
+[`examples/desync.ts`](examples/desync.ts) tests audio and video sync the same
+way. It fails against `examples/buggy_infra.sh`, which delays the audio by
+500 ms.
+
+## Running in CI
+
+The daemon binary arrives with the npm package, so a job only has to bring
+your pipeline up and run the tests:
+
+```yaml
+jobs:
+  stream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: |
+          ./start_pipeline.sh & # whatever starts your RTMP ingest and HLS output
+          curl -s --retry 10 --retry-connrefused -o /dev/null http://127.0.0.1:8123/ # wait until it serves
+          node --test
+```
+
+This repository runs its own examples the same way, with a daemon built from
+source. See the `examples` job in [`ci.yml`](.github/workflows/ci.yml).
 
 ## HTTP API
 
-The TypeScript client above starts the binary for you. If you prefer to drive
-it directly, it listens on 127.0.0.1, port 4040 (`STREAM_DOCTOR_HOST` and `PORT` to change
-them) and speaks JSON:
+The daemon speaks JSON on 127.0.0.1:4040 (`STREAM_DOCTOR_HOST` and `PORT` to
+change them), so you can drive it without the SDK:
 
 * `POST /streamer` `{"input": {"synthetic": {}}, "rtmp_url": "rtmp://..."}` or
   `{"input": {"file": "clip.mp4"}, ...}`,
   `GET /streamer`, `DELETE /streamer`,
-* `POST /viewers` `{"hls_url": "https://....m3u8"}`, `GET /viewers/:id`,
-  `DELETE /viewers/:id`,
+* `POST /viewers` `{"hls_url": "https://....m3u8"}`, with
+  `"external_streamer": true` when something else publishes the stream,
+  `GET /viewers/:id`, `DELETE /viewers/:id`,
 * `GET /status`.
 
 Metrics collected by a viewer or the streamer are returned under `metrics`.
