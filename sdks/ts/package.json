@@ -3,6 +3,7 @@
   "version": "0.2.0-alpha.3",
   "description": "Automated end-to-end testing for streaming infrastructure",
   "license": "Apache-2.0",
+  "homepage": "https://docs.membrane.stream/stream-doctor/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/membraneframework/stream-doctor.git"

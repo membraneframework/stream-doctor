@@ -6,6 +6,7 @@ metrics you can assert on. Regressions in sync, latency or frame delivery then
 fail in CI instead of waiting for a manual check before a release.
 
 [![npm](https://img.shields.io/npm/v/stream-doctor.svg)](https://www.npmjs.com/package/stream-doctor)
+[![API docs](https://img.shields.io/badge/docs-API%20reference-blue.svg)](https://docs.membrane.stream/stream-doctor/)
 [![CI](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml)
 
 <p align="center">
@@ -277,6 +278,9 @@ way. It fails against `examples/buggy_infra.sh`, which delays the audio by
 [`examples/player_latency.ts`](examples/player_latency.ts) measures how long
 frames take from the streamer to being shown in a browser. It needs Google
 Chrome and Playwright (`npm i playwright`).
+
+Every function, option and metric is described in the
+[API reference](https://docs.membrane.stream/stream-doctor/).
 
 ## Running in CI
 
