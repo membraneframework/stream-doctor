@@ -108,7 +108,7 @@ export interface ResolvedSyntheticInput {
 }
 
 /**
- * What a streamer should send: a file the daemon reads, or an input it generates.
+ * What a streamer should send: an MP4 file the daemon reads, or an input it generates. A file is not sent as it is: the daemon draws the marker bar on its video, replaces its audio with the marker tones, and encodes both again as H.264 and mono 48 kHz AAC with fixed settings.
  * @category Streamer input
  */
 export type StreamerInput =

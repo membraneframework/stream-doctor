@@ -252,6 +252,11 @@ daemon does not know when each frame was sent.
 30 fps, 48 kHz mono AAC, never ending. `streamer.status()` reports the input
 as the daemon resolved it, with every default filled in.
 
+`{ file: "clip.mp4" }` takes an MP4 with H.264 or H.265 video and AAC audio.
+The file is not sent as it is. The daemon draws the marker bar on its video,
+replaces its audio with the marker tones, and encodes both again as H.264 and
+mono 48 kHz AAC. The encoder settings are fixed for a file.
+
 To try it against a local setup, clone the repository and start one of the
 examples (they need ffmpeg and python3):
 
