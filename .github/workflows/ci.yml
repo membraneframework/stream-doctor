@@ -33,6 +33,7 @@ jobs:
       - run: npm run build:wasm
       - run: npm run lint
       - run: npm test
+      - run: npm run docs
 
   rust:
     runs-on: ubuntu-latest
