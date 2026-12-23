@@ -1,6 +1,8 @@
 # stream-doctor
 
-**Playwright for your streaming infrastructure.** stream-doctor publishes a
+**Playwright for your streaming infrastructure.** 
+stream-doctor allows you to define testing scenarios
+for your streaming infrastructure. It publishes a
 marked stream into your infrastructure, watches what comes out and reports
 metrics you can assert on. Regressions in sync, latency or frame delivery then
 fail in CI instead of waiting for a manual check before a release.
