@@ -10,7 +10,7 @@ defmodule StreamDoctor.Probe.ToneTest do
   end
 
   test "symbol round-trip", %{tone: tone} do
-    for symbol_number <- [0, 1, 42, 4095, 4100] do
+    for symbol_number <- [0, 1, 42, 1023, 1100] do
       window = Tone.symbol_samples(tone, symbol_number)
 
       assert {:ok, rem(symbol_number, Tone.max_symbol())} ==
@@ -47,15 +47,15 @@ defmodule StreamDoctor.Probe.ToneTest do
   end
 
   test "decode survives spectral tilt attenuating high frequencies", %{tone: tone} do
-    # Symbol 42 = 0b000000101010 -> data tones at 4000, 5000, 6000 Hz; odd bit sum
-    # -> parity tone at 7000 Hz; plus the 500 Hz reference. Amplitudes fall
-    # with frequency (~ -11.4 dB power at 7 kHz), as after lowpass filtering.
+    # Symbol 42 has the digits 0, 0, 2, 2, 2 and the check digits 0, 3, 1, so one
+    # tone per group; plus the 500 Hz reference. Amplitudes fall with frequency
+    # (-10 dB power at 5 kHz), as after lowpass filtering.
     n = div(Tone.symbol_bytes(tone), 2)
 
     window =
       for i <- 0..(n - 1), into: <<>> do
         value =
-          [500, 4000, 5000, 6000, 7000]
+          [500, 1600, 2200, 3100, 3700, 4300, 4600, 5650, 5950]
           |> Enum.map(fn freq ->
             amplitude = 3000 * :math.sqrt(500 / freq)
             amplitude * :math.sin(2 * :math.pi() * freq * i / @sample_rate)
@@ -87,5 +87,19 @@ defmodule StreamDoctor.Probe.ToneTest do
       end)
 
     assert {:ok, 42} == Tone.decode(tone, noisy_window)
+  end
+
+  test "offset tells where the symbol starts", %{tone: tone} do
+    symbol_bytes = Tone.symbol_bytes(tone)
+
+    stream =
+      [41, 42, 43]
+      |> Enum.map(&Tone.symbol_samples(tone, &1))
+      |> IO.iodata_to_binary()
+
+    late_window = binary_part(stream, symbol_bytes + 200, symbol_bytes)
+
+    assert_in_delta Tone.offset(tone, late_window, 42), -200, 2
+    assert Tone.offset(tone, late_window, 45) == :unknown
   end
 end

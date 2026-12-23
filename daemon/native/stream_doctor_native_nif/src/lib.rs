@@ -8,6 +8,7 @@ mod atoms {
     rustler::atoms! {
         markers_not_found,
         parity_mismatch,
+        ambiguous_symbol,
     }
 }
 
@@ -31,6 +32,7 @@ fn decoding_error(error: DecodingError) -> Atom {
     match error {
         DecodingError::MarkersNotFound => atoms::markers_not_found(),
         DecodingError::ParityMismatch => atoms::parity_mismatch(),
+        DecodingError::AmbiguousSymbol => atoms::ambiguous_symbol(),
     }
 }
 
@@ -119,6 +121,12 @@ fn tone_decode(tone: &ToneResource, payload: Binary) -> Result<u32, Atom> {
     tone.0
         .decode(tone::S16le(payload.as_slice()))
         .map_err(decoding_error)
+}
+
+#[rustler::nif(schedule = "DirtyCpu")]
+fn tone_offset(tone: &ToneResource, payload: Binary, symbol_number: u32) -> Option<i32> {
+    tone.0
+        .offset(tone::S16le(payload.as_slice()), symbol_number)
 }
 
 #[rustler::nif(name = "video_black?", schedule = "DirtyCpu")]

@@ -9,6 +9,8 @@ pub enum DecodingError {
     MarkersNotFound,
     /// There is a marker, but the parity bit does not match. The frame is probably damaged.
     ParityMismatch,
+    /// There is a marker, but no symbol number fits its tones clearly better than the rest.
+    AmbiguousSymbol,
 }
 
 /// Encodes `number` as marker bits, prefixed with the calibration bits and

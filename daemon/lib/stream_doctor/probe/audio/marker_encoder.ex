@@ -1,7 +1,8 @@
 defmodule StreamDoctor.Probe.Audio.MarkerEncoder do
   @moduledoc """
   Replaces audio with the marker tones (see `StreamDoctor.Probe.Audio.Tone`). Symbol number k
-  covers source time k * 30 ms, whatever pts the audio starts at.
+  covers source time k * `StreamDoctor.Probe.Audio.Tone.symbol_ms/0` ms, whatever pts the audio
+  starts at.
   """
 
   use Membrane.Filter

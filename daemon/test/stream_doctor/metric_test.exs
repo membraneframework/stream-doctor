@@ -12,7 +12,7 @@ defmodule StreamDoctor.MetricTest do
   describe "Desync" do
     # Viewer-side events of a stream whose timestamps start at 1400 ms.
     # Frame i has pts 1400 ms + i / fps. Audio symbol m has pts
-    # 1400 + m * 30 + shift_ms (the audio content shifted against the
+    # 1400 + m * symbol_ms + shift_ms (the audio content shifted against the
     # video's). Counters are emitted wrapped, as the decoders produce them.
     defp video_recv(range, fps \\ 25) do
       max_frame = StreamDoctor.Probe.Video.Bar.max_frame()
@@ -25,17 +25,21 @@ defmodule StreamDoctor.MetricTest do
 
     defp audio_recv(range, shift_ms \\ 0) do
       max_symbol = StreamDoctor.Probe.Audio.Tone.max_symbol()
+      symbol_ms = StreamDoctor.Probe.Audio.Tone.symbol_ms()
 
       Enum.map(range, fn m ->
-        {:audio_symbol_received, rem(m, max_symbol), milliseconds(1400 + m * 30 + shift_ms)}
+        {:audio_symbol_received, rem(m, max_symbol),
+         milliseconds(1400 + m * symbol_ms + shift_ms)}
       end)
     end
 
     # segment-like interleaving: a burst of video, then the matching audio
     defp av_events(seconds, shift_ms \\ 0, first_second \\ 0, fps \\ 25) do
+      symbol_ms = StreamDoctor.Probe.Audio.Tone.symbol_ms()
+
       Enum.flat_map(first_second..(first_second + seconds - 1)//1, fn s ->
         video_recv((s * fps)..(s * fps + fps - 1), fps) ++
-          audio_recv(div(s * 1000, 30)..div((s + 1) * 1000 - 1, 30), shift_ms)
+          audio_recv(div(s * 1000, symbol_ms)..div((s + 1) * 1000 - 1, symbol_ms), shift_ms)
       end)
     end
 
@@ -43,7 +47,7 @@ defmodule StreamDoctor.MetricTest do
     defp ahead(events), do: desync(events).audio_ahead_ms.median
 
     test "in-sync tracks report 0 desync (crossing the audio wrap point)" do
-      # 130 s of stream; the audio counter wraps at 122.9 s
+      # 130 s of stream; the audio counter wraps at 92.2 s
       assert %{
                status: :measured,
                video_frame_duration_ms: 40,
