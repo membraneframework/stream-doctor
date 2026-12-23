@@ -178,7 +178,7 @@ What is supported today:
 | | |
 | --- | --- |
 | Into your infrastructure | RTMP and RTMPS. For any other way in, write a marked MP4 file with [`writeMarkedFile`](https://docs.membrane.stream/stream-doctor/functions/writeMarkedFile.html) and publish it yourself, for example over SRT with FFmpeg |
-| Out of your infrastructure | HLS with MPEG-TS or CMAF segments, read by the daemon or played in a real browser through Playwright |
+| Out of your infrastructure | HLS with MPEG-TS or CMAF segments, rfead by the daemon or played in a real browser through Playwright |
 | Codecs | H.264 video and AAC audio |
 
 ## Installation
@@ -242,21 +242,19 @@ Every metric is optional in the types and its values are `null` until
 measured, so strict TypeScript needs `?.` or `!`, as in the examples.
 
 Add the viewer before starting the streamer. A viewer added after the streamer
-cannot measure `time_to_first_frame` and reports `missed_first_frame`. When
-something else publishes the stream, pass
-`addViewer(hlsUrl, { externalStreamer: true })`. `time_to_first_frame`,
-`availability_latency` and `player_latency` are then not measured. The same
-goes for a file from `writeMarkedFile` that you publish yourself, because the
-daemon does not know when each frame was sent.
+cannot measure `time_to_first_frame` and reports `missed_first_frame`. 
+When something else publishes the stream (e.g. you publish the file from `writeMarkedFile` yourself with FFmpeg), 
+pass `addViewer(hlsUrl, { externalStreamer: true })`.
+Please note that some metrics (`time_to_first_frame`, `availability_latency` and `player_latency`) are then not measured. 
 
 `{ synthetic: {} }` makes the daemon generate and mark both tracks: 640x360 at
 30 fps, 48 kHz mono AAC, never ending. `streamer.status()` reports the input
 as the daemon resolved it, with every default filled in.
 
-`{ file: "clip.mp4" }` takes an MP4 with H.264 or H.265 video and AAC audio.
-The file is not sent as it is. The daemon draws the marker bar on its video,
-replaces its audio with the marker tones, and encodes both again as H.264 and
-mono 48 kHz AAC. The encoder settings are fixed for a file.
+`{ file: "clip.mp4" }` takes an MP4 with H.264 and AAC audio.
+The file is not sent as it is as the daemon draws the marker bar on its video,
+mixes its audio with the marker tones, and encodes both again as H.264 and
+mono 48 kHz AAC. The encoder settings are fixed for a file (yet, see: #121).
 
 To try it against a local setup, clone the repository and start one of the
 examples (they need ffmpeg and python3):
