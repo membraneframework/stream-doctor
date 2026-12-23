@@ -1,0 +1,15 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": ["src/node/stream_doctor.ts"],
+  "tsconfig": "src/node/tsconfig.build.json",
+  "out": "docs",
+  "excludeInternal": true,
+  "sort": ["source-order"],
+  "categorizeByGroup": false,
+  "categoryOrder": ["Session", "Streamer input", "Metrics", "Status", "Utilities"],
+  "navigation": { "includeCategories": true, "includeGroups": false },
+  "navigationLinks": {
+    "GitHub": "https://github.com/membraneframework/stream-doctor",
+    "npm": "https://www.npmjs.com/package/stream-doctor"
+  }
+}

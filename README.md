@@ -1,20 +1,21 @@
 # stream-doctor
 
-**Playwright for your video pipeline.** stream-doctor publishes a marked
-stream into your pipeline, watches what comes out and reports metrics you can
-assert on. Regressions in sync, latency or frame delivery then fail in CI
-instead of waiting for a manual check before a release.
+**Playwright for your streaming infrastructure.** stream-doctor publishes a
+marked stream into your infrastructure, watches what comes out and reports
+metrics you can assert on. Regressions in sync, latency or frame delivery then
+fail in CI instead of waiting for a manual check before a release.
 
 [![npm](https://img.shields.io/npm/v/stream-doctor.svg)](https://www.npmjs.com/package/stream-doctor)
+[![API docs](https://img.shields.io/badge/docs-API%20reference-blue.svg)](https://docs.membrane.stream/stream-doctor/)
 [![CI](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml)
 
 <p align="center">
-  <img src="assets/frames_demo.webp" alt="stream-doctor passing against a healthy RTMP to HLS pipeline and failing against one that drops video frames" width="800">
+  <img src="assets/frames_demo.webp" alt="stream-doctor passing against a healthy RTMP to HLS setup and failing against one that drops video frames" width="800">
 </p>
 
 <p align="center">
   <sub>Two runs of <a href="examples/frames.ts">examples/frames.ts</a>, shown
-  side by side. The pipeline on the right drops a fifth of the video frames.
+  side by side. The setup on the right drops a fifth of the video frames.
   stream-doctor counts the missing frames and fails the test.</sub>
 </p>
 
@@ -30,9 +31,10 @@ expect(Math.abs(metrics.stream_desync.audio_ahead_ms.median)).toBeLessThan(50);
 expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
 ```
 
-Today it takes RTMP in and HLS out. What is planned is in the
+Today it takes RTMP or RTMPS in and HLS out, with H.264 video and AAC audio.
+What is planned is in the
 [Backlog milestone](https://github.com/membraneframework/stream-doctor/milestone/2).
-Tell us how you test your pipelines today in
+Tell us how you test your infrastructure today in
 [discussion #16](https://github.com/membraneframework/stream-doctor/discussions/16).
 
 ## What it measures
@@ -157,7 +159,7 @@ Each `events` list keeps the 10 newest. An audio frame is one 90 ms marker.
 ```mermaid
 block-beta
   columns 7
-  S["Streamer"] space:2 P["Your pipeline"] space:2 V["Viewers"]
+  S["Streamer"] space:2 P["Your infrastructure"] space:2 V["Viewers"]
   space:7
   space:3 M(["Metrics"]) space:3
   S -- "marked audio and video" --> P
@@ -168,8 +170,16 @@ block-beta
 
 The stream carries markers in both audio and video that identify each moment
 of the source. Because a viewer can recover the original position from what
-it receives, it can measure exactly what the pipeline did to the stream.
+it receives, it can measure exactly what the infrastructure did to the stream.
 Built on the [Membrane Framework](https://membrane.stream).
+
+What is supported today:
+
+| | |
+| --- | --- |
+| Into your infrastructure | RTMP and RTMPS. For any other way in, write a marked MP4 file with [`writeMarkedFile`](https://docs.membrane.stream/stream-doctor/functions/writeMarkedFile.html) and publish it yourself, for example over SRT with FFmpeg |
+| Out of your infrastructure | HLS with MPEG-TS or CMAF segments, read by the daemon or played in a real browser through Playwright |
+| Codecs | H.264 video and AAC audio |
 
 ## Installation
 
@@ -208,8 +218,8 @@ with `session({ binary })`.
 ## Getting started
 
 A session groups one streamer and any number of viewers. The streamer sends
-marked media into your pipeline and each viewer collects metrics from an HLS
-URL:
+marked media into your infrastructure and each viewer collects metrics from an
+HLS URL:
 
 ```ts
 import * as stream_doc from "stream-doctor";
@@ -234,19 +244,26 @@ measured, so strict TypeScript needs `?.` or `!`, as in the examples.
 Add the viewer before starting the streamer. A viewer added after the streamer
 cannot measure `time_to_first_frame` and reports `missed_first_frame`. When
 something else publishes the stream, pass
-`addViewer(hlsUrl, { externalStreamer: true })`. `time_to_first_frame` and
-`availability_latency` are then not measured.
+`addViewer(hlsUrl, { externalStreamer: true })`. `time_to_first_frame`,
+`availability_latency` and `player_latency` are then not measured. The same
+goes for a file from `writeMarkedFile` that you publish yourself, because the
+daemon does not know when each frame was sent.
 
 `{ synthetic: {} }` makes the daemon generate and mark both tracks: 640x360 at
 30 fps, 48 kHz mono AAC, never ending. `streamer.status()` reports the input
 as the daemon resolved it, with every default filled in.
 
-To try it against a local pipeline, clone the repository and start one of the
+`{ file: "clip.mp4" }` takes an MP4 with H.264 or H.265 video and AAC audio.
+The file is not sent as it is. The daemon draws the marker bar on its video,
+replaces its audio with the marker tones, and encodes both again as H.264 and
+mono 48 kHz AAC. The encoder settings are fixed for a file.
+
+To try it against a local setup, clone the repository and start one of the
 examples (they need ffmpeg and python3):
 
 ```sh
 npm install --no-save stream-doctor@alpha # the examples import the package
-examples/working_infra.sh # a local RTMP -> HLS pipeline to measure against
+examples/working_infra.sh # a local RTMP -> HLS setup to measure against
 ```
 
 Then, in a second terminal, run `node examples/frames.ts` (Node 22.18+ runs
@@ -262,10 +279,13 @@ way. It fails against `examples/buggy_infra.sh`, which delays the audio by
 frames take from the streamer to being shown in a browser. It needs Google
 Chrome and Playwright (`npm i playwright`).
 
+Every function, option and metric is described in the
+[API reference](https://docs.membrane.stream/stream-doctor/).
+
 ## Running in CI
 
 The daemon binary arrives with the npm package, so a job only has to bring
-your pipeline up and run the tests:
+your infrastructure up and run the tests:
 
 ```yaml
 jobs:
@@ -278,7 +298,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: |
-          ./start_pipeline.sh & # whatever starts your RTMP ingest and HLS output
+          ./start_infra.sh & # whatever starts your RTMP ingest and HLS output
           curl -s --retry 10 --retry-connrefused -o /dev/null http://127.0.0.1:8123/ # wait until it serves
           node --test
 ```
@@ -289,17 +309,8 @@ source. See the `examples` job in [`ci.yml`](.github/workflows/ci.yml).
 ## HTTP API
 
 The daemon speaks JSON on 127.0.0.1:4040 (`STREAM_DOCTOR_HOST` and `PORT` to
-change them), so you can drive it without the SDK:
-
-* `POST /streamer` `{"input": {"synthetic": {}}, "rtmp_url": "rtmp://..."}` or
-  `{"input": {"file": "clip.mp4"}, ...}`,
-  `GET /streamer`, `DELETE /streamer`,
-* `POST /viewers` `{"hls_url": "https://....m3u8"}`, with
-  `"external_streamer": true` when something else publishes the stream,
-  `GET /viewers/:id`, `DELETE /viewers/:id`,
-* `GET /status`.
-
-Metrics collected by a viewer or the streamer are returned under `metrics`.
+change them), so you can drive it without the SDK. The endpoints are listed in
+the [daemon README](daemon/README.md#http-api).
 
 ## Copyright and License
 

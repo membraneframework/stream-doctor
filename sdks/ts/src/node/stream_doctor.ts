@@ -18,14 +18,23 @@ const PLATFORM_PACKAGES: Record<string, string> = {
 
 const TERMINAL_STATUSES: Status[] = ["ended", "failed", "stopped"];
 
-/** Lifecycle state of a streamer or viewer. */
+/**
+ * Lifecycle state of a streamer or viewer.
+ * @category Status
+ */
 export type Status =
   "streaming" | "receiving" | "waiting_for_playlist" | "ended" | "failed" | "stopped";
 
-/** H.264 profiles the generator encodes to; the generator emits 8-bit I420, so 10-bit and 4:2:2 are out. */
+/**
+ * H.264 profile of the video in a synthetic input.
+ * @category Streamer input
+ */
 export type VideoProfile = "baseline" | "main" | "high";
 
-/** x264 presets, from fastest to smallest. */
+/**
+ * x264 preset of the video in a synthetic input, trading encoding speed for compression as the [FFmpeg H.264 encoding guide](https://trac.ffmpeg.org/wiki/Encode/H.264) describes.
+ * @category Streamer input
+ */
 export type Preset =
   | "ultrafast"
   | "superfast"
@@ -38,16 +47,28 @@ export type Preset =
   | "veryslow"
   | "placebo";
 
-/** x264 tunings. */
+/**
+ * x264 tune of the video in a synthetic input, described in the [FFmpeg H.264 encoding guide](https://trac.ffmpeg.org/wiki/Encode/H.264).
+ * @category Streamer input
+ */
 export type Tune = "film" | "animation" | "grain" | "stillimage" | "fastdecode" | "zerolatency";
 
-/** AAC profiles the generator encodes to. */
+/**
+ * AAC profile of the audio in a synthetic input.
+ * @category Streamer input
+ */
 export type AudioProfile = "mpeg4_lc" | "mpeg2_lc";
 
-/** Sample rates the AAC encoder accepts. */
+/**
+ * Sample rates the AAC encoder accepts.
+ * @category Streamer input
+ */
 export type SampleRate = 12000 | 16000 | 24000 | 32000 | 44100 | 48000 | 64000 | 88200;
 
-/** Settings for a synthetic input; anything left out keeps the daemon default. */
+/**
+ * Settings for a synthetic input. Anything left out keeps the daemon default.
+ * @category Streamer input
+ */
 export interface SyntheticInput {
   video?: {
     width?: number;
@@ -62,11 +83,14 @@ export interface SyntheticInput {
     bitrate?: number;
   };
   audio?: { sample_rate?: SampleRate; bitrate?: number; profile?: AudioProfile };
-  /** Seconds to stream; omitted means the stream never ends. */
+  /** Seconds to stream. When omitted, the stream never ends. */
   duration?: number;
 }
 
-/** A synthetic input as the daemon resolved it, with every default filled in. */
+/**
+ * A synthetic input as the daemon resolved it, with every default filled in.
+ * @category Streamer input
+ */
 export interface ResolvedSyntheticInput {
   video: {
     width: number;
@@ -83,15 +107,29 @@ export interface ResolvedSyntheticInput {
   duration: number | null;
 }
 
-/** What a streamer should send: a file the daemon reads, or an input it generates. */
+/**
+ * What a streamer should send: an MP4 file the daemon reads, or an input it generates. A file is not sent as it is: the daemon draws the marker bar on its video, replaces its audio with the marker tones, and encodes both again as H.264 and mono 48 kHz AAC with fixed settings.
+ * @category Streamer input
+ */
 export type StreamerInput =
   { file: string; synthetic?: never } | { file?: never; synthetic: SyntheticInput };
 
+/**
+ * Whether a metric has a value yet.
+ * @category Metrics
+ */
 export type MetricStatus = "waiting" | "measured";
 
+/**
+ * A metric that needs this session's streamer is `not_measured` for a viewer added with `externalStreamer`.
+ * @category Metrics
+ */
 export type StreamerDependentMetricStatus = MetricStatus | "not_measured";
 
-/** Over all samples, in milliseconds. */
+/**
+ * Over all samples, in milliseconds.
+ * @category Metrics
+ */
 export interface Distribution {
   min: number;
   median: number;
@@ -101,14 +139,20 @@ export interface Distribution {
   recent: number[];
 }
 
-/** Whether the ingest accepted the RTMP publish, and how long after the streamer started. */
+/**
+ * Whether the ingest accepted the RTMP publish, and how long after the streamer started.
+ * @category Metrics
+ */
 export interface RtmpPublish {
   status: MetricStatus;
   connection_status: "connecting" | "connected" | "failed" | "dropped";
   connect_ms: number | null;
 }
 
-/** State of the streamer, as reported by the daemon. */
+/**
+ * State of the streamer, as reported by the daemon.
+ * @category Status
+ */
 export interface StreamerStatus {
   input: { file: string } | { synthetic: ResolvedSyntheticInput };
   rtmp_url: string;
@@ -118,38 +162,56 @@ export interface StreamerStatus {
   metrics: { rtmp_publish?: RtmpPublish; error?: string };
 }
 
-/** Time from the streamer sending a frame to the player showing it. */
+/**
+ * Time from the streamer sending a frame to the player showing it.
+ * @category Metrics
+ */
 export interface PlayerLatency {
   status: StreamerDependentMetricStatus;
   latency_ms: Distribution | null;
 }
 
-/** How far audio runs ahead of video, as a viewer measures it; negative when it lags. */
+/**
+ * How far audio runs ahead of video, as a viewer measures it. Negative when audio lags.
+ * @category Metrics
+ */
 export interface Desync {
   status: MetricStatus;
   video_frame_duration_ms: number | null;
   audio_ahead_ms: Distribution | null;
 }
 
-/** Time from the streamer starting to the first segment appearing; needs `addViewer()` before `startStreamer()`. */
+/**
+ * Time from the streamer starting to the first segment appearing. Needs `addViewer()` before `startStreamer()`.
+ * @category Metrics
+ */
 export interface TimeToFirstFrame {
   status: StreamerDependentMetricStatus | "missed_first_frame" | "no_streamer";
   value_ms: number | null;
 }
 
-/** `count` numbers missing from `frame` on, or `count` extra arrivals of `frame`. */
+/**
+ * `count` numbers missing from `frame` on, or `count` extra arrivals of `frame`.
+ * @category Metrics
+ */
 export interface FrameRun {
   frame: number;
   count: number;
 }
 
-/** Numbers in the order they arrived, and how far the deepest of them fell back. */
+/**
+ * Numbers in the order they arrived, and how far the deepest of them fell back.
+ * @category Metrics
+ */
 export interface FrameReordering {
   frames: number[];
   depth: number;
 }
 
-/** Every field is `null` until the track is decoded. */
+/**
+ * Every field is `null` until the track is decoded.
+ * @category Metrics
+ */
 export interface FrameFaults {
   reordered: {
     /** Frames numbered lower than the frame that arrived just before them. */
@@ -169,6 +231,10 @@ export interface FrameFaults {
   };
 }
 
+/**
+ * Frames that arrived out of order, went missing or arrived more than once, told apart by their markers.
+ * @category Metrics
+ */
 export interface FrameSequence {
   status: MetricStatus;
   method: "markers";
@@ -176,13 +242,19 @@ export interface FrameSequence {
   audio: FrameFaults;
 }
 
-/** How long a frame takes to become downloadable. */
+/**
+ * How long a frame takes to become downloadable.
+ * @category Metrics
+ */
 export interface AvailabilityLatency {
   status: StreamerDependentMetricStatus;
   latency_ms: Distribution | null;
 }
 
-/** How the media playlist reloads were answered, counted once the playlist lists a segment. */
+/**
+ * How the media playlist reloads were answered, counted once the playlist lists a segment.
+ * @category Metrics
+ */
 export interface PlaylistRequests {
   status: MetricStatus;
   requests: number;
@@ -193,7 +265,10 @@ export interface PlaylistRequests {
   response_ms: Distribution | null;
 }
 
-/** How long the media playlist goes without a new segment; `stale` counts ages past 1.5 target durations. */
+/**
+ * How long the media playlist goes without a new segment. `stale` counts ages past 1.5 target durations.
+ * @category Metrics
+ */
 export interface PlaylistAge {
   status: MetricStatus;
   target_duration_ms: number | null;
@@ -202,10 +277,13 @@ export interface PlaylistAge {
   stale: number;
 }
 
-/** How long faults of one kind lasted, in milliseconds. */
+/**
+ * How long faults of one kind lasted, in milliseconds.
+ * @category Metrics
+ */
 export interface ContentFaults {
   /**
-   * `min`, `max`, `median`, `avg`, `std_dev` and `total` of all faults;
+   * `min`, `max`, `median`, `avg`, `std_dev` and `total` of all faults.
    * `null` until the track is decoded.
    */
   duration_ms: {
@@ -216,18 +294,24 @@ export interface ContentFaults {
     std_dev: number | null;
     total: number;
   } | null;
-  /** The newest ones, each with the pts it starts at; `null` until the track is decoded. */
+  /** The newest ones, each with the pts it starts at. `null` until the track is decoded. */
   events: { start_ms: number; duration_ms: number }[] | null;
 }
 
-/** A black picture, and audio below -60 dBFS for at least 200 ms. */
+/**
+ * A black picture, and audio below -60 dBFS for at least 200 ms.
+ * @category Metrics
+ */
 export interface Content {
   status: MetricStatus;
   video: { black: ContentFaults };
   audio: { silence: ContentFaults };
 }
 
-/** Metrics collected by a viewer. */
+/**
+ * Metrics collected by a viewer.
+ * @category Metrics
+ */
 export interface Metrics {
   player_latency?: PlayerLatency;
   player_desync?: Desync;
@@ -241,9 +325,16 @@ export interface Metrics {
   error?: string;
 }
 
-/** A track a variant declares in its CODECS attribute. */
+/**
+ * A track a variant declares in its CODECS attribute.
+ * @category Status
+ */
 export type Track = VideoTrack | AudioTrack | UnknownTrack;
 
+/**
+ * An H.264 track.
+ * @category Status
+ */
 export interface VideoTrack {
   type: "video";
   codec: "h264";
@@ -251,6 +342,10 @@ export interface VideoTrack {
   level: string | null;
 }
 
+/**
+ * An AAC track.
+ * @category Status
+ */
 export interface AudioTrack {
   type: "audio";
   codec: "aac";
@@ -258,19 +353,28 @@ export interface AudioTrack {
   level: null;
 }
 
-/** A codec string this SDK does not parse, kept verbatim. */
+/**
+ * A codec string this SDK does not parse, kept verbatim.
+ * @category Status
+ */
 export interface UnknownTrack {
   type: "unknown";
   raw: string;
 }
 
-/** Frame size a variant declares, in pixels. */
+/**
+ * Frame size a variant declares, in pixels.
+ * @category Status
+ */
 export interface Resolution {
   width: number;
   height: number;
 }
 
-/** One variant of an HLS stream, as declared by the packager. */
+/**
+ * One variant of an HLS stream, as its playlists declare it.
+ * @category Status
+ */
 export interface Variant {
   id: number;
   uri: string;
@@ -287,13 +391,19 @@ export interface Variant {
   tracks: Track[] | "unknown";
 }
 
-/** What a stream declares about itself in its playlists, read once the playlist appears. */
+/**
+ * What a stream declares about itself in its playlists, read once the playlist appears.
+ * @category Status
+ */
 export interface PlaylistDescription {
   variants: Variant[];
   error: string | null;
 }
 
-/** State of a viewer, as reported by the daemon. */
+/**
+ * State of a viewer, as reported by the daemon.
+ * @category Status
+ */
 export interface ViewerStatus {
   id: string;
   hls_url: string;
@@ -304,13 +414,33 @@ export interface ViewerStatus {
   metrics: Metrics;
 }
 
-/** State of the whole daemon. */
+/**
+ * State of the whole daemon.
+ * @category Status
+ */
 export interface DaemonStatus {
   streamer: StreamerStatus | null;
   viewers: ViewerStatus[];
 }
 
-/** Spawns a daemon from `binary` (the bundled one by default) on `port` (a free one by default), or connects to a running one when `daemonUrl` is set. */
+/**
+ * Spawns a daemon from `binary` (the bundled one by default) on `port` (a free one by default), or connects to a running one when `daemonUrl` is set.
+ * @param options
+ * @param options.daemonUrl - URL of a daemon that is already running, which cannot be combined with `binary` or `port`.
+ * @param options.binary - Path to the daemon binary to spawn instead of the bundled one.
+ * @param options.port - Port the spawned daemon listens on.
+ * @example
+ * ```ts
+ * const session = await stream_doc.session();
+ * const viewer = await session.addViewer(hlsUrl);
+ * const streamer = session.startStreamer(rtmpUrl, { synthetic: {} });
+ * await streamer.waitUntilLive();
+ * // ... let it measure ...
+ * const metrics = await viewer.stop();
+ * await session.close();
+ * ```
+ * @category Session
+ */
 export async function session({
   daemonUrl,
   binary,
@@ -341,7 +471,13 @@ export async function session({
   return new Session(url, child, LOG_FILE);
 }
 
-/** Writes the marked synthetic stream, or a marked copy of your own MP4, to `path`, for platforms that only take a file; resolves once it is written. */
+/**
+ * Writes the marked synthetic stream, or a marked copy of your own MP4, to `path`, and resolves once it is written. Use the file when the stream has to reach your infrastructure some other way than RTMP, for example published over SRT with FFmpeg. Add the viewer with `externalStreamer` then, and expect no `time_to_first_frame`, `availability_latency` or `player_latency`, because the daemon does not know when each frame was sent.
+ * @param path - Where the MP4 is written.
+ * @param input - A synthetic input with a `duration`, or the MP4 file to mark.
+ * @param options - The same options as {@link session} takes.
+ * @category Utilities
+ */
 export async function writeMarkedFile(
   path: string,
   input: { synthetic: SyntheticInput & { duration: number } } | { file: string },
@@ -362,7 +498,10 @@ export async function writeMarkedFile(
   }
 }
 
-/** Path to the daemon binary bundled for this platform, or null if there is none. */
+/**
+ * Path to the daemon binary bundled for this platform, or null if there is none.
+ * @category Utilities
+ */
 export function bundledBinary(): string | null {
   const pkg = PLATFORM_PACKAGES[`${process.platform}-${process.arch}`];
   if (!pkg) return null;
@@ -373,10 +512,16 @@ export function bundledBinary(): string | null {
   }
 }
 
-/** A connection to the daemon, grouping one streamer and any number of viewers. */
+/**
+ * A connection to the daemon, grouping one streamer and any number of viewers.
+ * @category Session
+ */
 class Session {
+  /** URL of the daemon this session talks to. */
   daemonUrl: string;
+  /** @internal */
   child: ChildProcess | null;
+  /** File the spawned daemon logs to, or null when the session connected to a running one. */
   logFile: string | null;
 
   constructor(daemonUrl: string, child: ChildProcess | null, logFile: string | null = null) {
@@ -385,7 +530,11 @@ class Session {
     this.logFile = logFile;
   }
 
-  /** Starts publishing `file`, or a `synthetic` source generated by the daemon, to `rtmpUrl`. */
+  /**
+   * Starts publishing `input`, a file or a synthetic source generated by the daemon, to `rtmpUrl`.
+   * @param rtmpUrl - RTMP URL of your ingest.
+   * @param input - `{ file }` with a path the daemon can read, or `{ synthetic }` with the settings to generate from.
+   */
   startStreamer(rtmpUrl: string, input: StreamerInput): Streamer {
     const ready = api<StreamerStatus>(
       "POST",
@@ -396,7 +545,12 @@ class Session {
     return new Streamer(this.daemonUrl, ready);
   }
 
-  /** Starts a viewer collecting metrics from the HLS playlist at `hlsUrl`. Pass `externalStreamer` when the stream is not published by this session. */
+  /**
+   * Starts a viewer collecting metrics from the HLS playlist at `hlsUrl`.
+   * @param hlsUrl - URL of the multivariant or media playlist. It does not have to be reachable yet: the daemon keeps requesting it for 2 minutes, and the viewer fails if no segment is listed by then.
+   * @param options
+   * @param options.externalStreamer - Set when the stream is not published by this session, so `time_to_first_frame`, `availability_latency` and `player_latency` are not measured.
+   */
   async addViewer(
     hlsUrl: string,
     { externalStreamer = false }: { externalStreamer?: boolean } = {}
@@ -428,9 +582,14 @@ class Session {
   }
 }
 
-/** The streamer of a session. */
+/**
+ * The streamer of a session.
+ * @category Session
+ */
 class Streamer {
+  /** @internal */
   daemonUrl: string;
+  /** @internal */
   ready: Promise<StreamerStatus>;
 
   constructor(daemonUrl: string, ready: Promise<StreamerStatus>) {
@@ -444,7 +603,12 @@ class Streamer {
     return this.ready.then(() => api("GET", "/streamer", null, this.daemonUrl));
   }
 
-  /** Resolves once the stream is live, rejects if it ends or fails first. */
+  /**
+   * Resolves once the stream is live, rejects if it ends or fails first.
+   * @param options
+   * @param options.timeoutMs - How long to wait before rejecting, 60 seconds by default.
+   * @param options.intervalMs - How often the daemon is polled, 250 ms by default.
+   */
   async waitUntilLive({
     timeoutMs = 60_000,
     intervalMs = 250,
@@ -471,7 +635,10 @@ class Streamer {
   }
 }
 
-/** The parts of a Playwright `Locator` that `Viewer.attachPlayer` uses. */
+/**
+ * The parts of a Playwright `Locator` that `Viewer.attachPlayer` uses.
+ * @category Session
+ */
 export interface VideoLocator {
   page(): {
     exposeFunction(name: string, callback: (...args: any[]) => unknown): Promise<unknown>;
@@ -480,9 +647,14 @@ export interface VideoLocator {
   evaluate(pageFunction: (video: any) => unknown): Promise<unknown>;
 }
 
-/** A viewer of a session. */
+/**
+ * A viewer of a session.
+ * @category Session
+ */
 class Viewer {
+  /** @internal */
   daemonUrl: string;
+  /** Id the daemon gave this viewer. */
   id: string;
 
   constructor(daemonUrl: string, id: string) {
@@ -515,7 +687,12 @@ class Viewer {
     });
   }
 
-  /** Resolves once the viewer ends, fails or is stopped, calling `onUpdate` with each polled state. */
+  /**
+   * Resolves once the viewer ends, fails or is stopped, calling `onUpdate` with each polled state.
+   * @param options
+   * @param options.intervalMs - How often the daemon is polled, 1000 ms by default.
+   * @param options.onUpdate - Called with the viewer's state after every poll.
+   */
   async waitUntilDone({
     intervalMs = 1000,
     onUpdate,
