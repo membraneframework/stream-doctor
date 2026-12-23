@@ -289,17 +289,8 @@ source. See the `examples` job in [`ci.yml`](.github/workflows/ci.yml).
 ## HTTP API
 
 The daemon speaks JSON on 127.0.0.1:4040 (`STREAM_DOCTOR_HOST` and `PORT` to
-change them), so you can drive it without the SDK:
-
-* `POST /streamer` `{"input": {"synthetic": {}}, "rtmp_url": "rtmp://..."}` or
-  `{"input": {"file": "clip.mp4"}, ...}`,
-  `GET /streamer`, `DELETE /streamer`,
-* `POST /viewers` `{"hls_url": "https://....m3u8"}`, with
-  `"external_streamer": true` when something else publishes the stream,
-  `GET /viewers/:id`, `DELETE /viewers/:id`,
-* `GET /status`.
-
-Metrics collected by a viewer or the streamer are returned under `metrics`.
+change them), so you can drive it without the SDK. The endpoints are listed in
+the [daemon README](daemon/README.md#http-api).
 
 ## Copyright and License
 
