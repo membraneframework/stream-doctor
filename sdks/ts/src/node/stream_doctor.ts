@@ -32,7 +32,7 @@ export type Status =
 export type VideoProfile = "baseline" | "main" | "high";
 
 /**
- * x264 presets, from fastest to smallest.
+ * x264 preset of the video in a synthetic input, trading encoding speed for compression as the [FFmpeg H.264 encoding guide](https://trac.ffmpeg.org/wiki/Encode/H.264) describes.
  * @category Streamer input
  */
 export type Preset =
@@ -48,7 +48,7 @@ export type Preset =
   | "placebo";
 
 /**
- * x264 tunings.
+ * x264 tune of the video in a synthetic input, described in the [FFmpeg H.264 encoding guide](https://trac.ffmpeg.org/wiki/Encode/H.264).
  * @category Streamer input
  */
 export type Tune = "film" | "animation" | "grain" | "stillimage" | "fastdecode" | "zerolatency";
