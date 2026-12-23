@@ -3,7 +3,7 @@ name: Release
 # Builds the daemon on every supported platform and, for a `v*` tag matching
 # package.json, publishes @stream-doctor/<platform> for each of them followed
 # by the stream-doctor wrapper and the API docs on GitHub Pages. A manual run
-# only builds.
+# builds and publishes only the docs.
 
 on:
   push:
@@ -187,7 +187,8 @@ jobs:
 
   docs:
     needs: publish
-    if: github.ref_type == 'tag'
+    # Without a status check here, a manual run would skip this job together with publish.
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     defaults:
       run:
