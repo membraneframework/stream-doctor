@@ -76,7 +76,7 @@ const routes: Record<string, (body: any) => object> = {
       hls_url,
       status: "ended",
       metrics: {
-        desync,
+        stream_desync: desync,
         time_to_first_frame: { status: "measured", value_ms: 1_800 },
         frame_sequence: frameSequence,
         availability_latency: availabilityLatency,
@@ -215,7 +215,7 @@ test("addViewer creates a viewer whose metrics and stop go through the API", asy
   const viewer = await s.addViewer("http://cdn/index.m3u8");
   assert.equal(viewer.id, "v1");
   assert.deepEqual(await viewer.metrics(), {
-    desync,
+    stream_desync: desync,
     time_to_first_frame: { status: "measured", value_ms: 1_800 },
     frame_sequence: frameSequence,
     availability_latency: availabilityLatency,
@@ -223,7 +223,7 @@ test("addViewer creates a viewer whose metrics and stop go through the API", asy
   const done = await viewer.waitUntilDone({ intervalMs: 1 });
   assert.equal(done.hls_url, "http://cdn/index.m3u8");
   assert.deepEqual(await viewer.stop(), {
-    desync,
+    stream_desync: desync,
     time_to_first_frame: { status: "measured", value_ms: 1_800 },
     frame_sequence: frameSequence,
     availability_latency: availabilityLatency,
@@ -269,4 +269,34 @@ test("writeMarkedFile posts the settings and writes the daemon's response to the
     body: { input: { synthetic: { duration: 10, video: { width: 320 } } } },
   });
   assert.equal(fs.readFileSync(marked, "utf8"), JSON.stringify({ marked: true }));
+});
+
+test("attachPlayer reports the frames a page shows and serves it the browser SDK", async () => {
+  const s = await session({ daemonUrl: url });
+  const viewer = await s.addViewer("http://host/index.m3u8");
+  routes[`POST /viewers/${viewer.id}/player_marker`] = () => ({});
+  const exposed: Record<string, (...args: any[]) => unknown> = {};
+  let served = "";
+  const page = {
+    exposeFunction: async (name: string, callback: (...args: any[]) => unknown) => {
+      exposed[name] = callback;
+    },
+    route: async (_url: string, handler: (route: any) => unknown) =>
+      handler({
+        request: () => ({
+          url: () => "http://player/__stream_doctor__/src/browser/player_markers.ts",
+        }),
+        fulfill: ({ path }: { path: string }) => (served = path),
+      }),
+  };
+  await viewer.attachPlayer({ page: () => page, evaluate: async () => {} });
+
+  requests = [];
+  await exposed.streamDoctorMarker("video", 7, 233.3, 1000);
+  assert.deepEqual(requests[0], {
+    method: "POST",
+    path: `/viewers/${viewer.id}/player_marker`,
+    body: { track: "video", number: 7, media_time_ms: 233.3, at_ms: 1000 },
+  });
+  assert.ok(fs.existsSync(served));
 });

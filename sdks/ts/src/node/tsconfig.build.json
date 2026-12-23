@@ -4,8 +4,8 @@
     "noEmit": false,
     "allowImportingTsExtensions": false,
     "declaration": true,
-    "rootDir": "src",
-    "outDir": "dist"
+    "rootDir": "..",
+    "outDir": "../../dist"
   },
-  "include": ["src/stream_doctor.ts"]
+  "include": ["stream_doctor.ts"]
 }

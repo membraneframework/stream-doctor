@@ -1,7 +1,7 @@
 //! A black bar at the bottom of the frame with `TOTAL_SQUARES` squares. The first square is white, the
 //! second is black. They show the decoder what white and black look like. The next `DATA_BITS` squares
 //! are the frame number, highest bit first. The last square is a parity bit.
-//! Works only with I420 frames.
+//! Encodes I420 frames and decodes I420 frames or the luma of the bar alone.
 
 use crate::{DecodingError, generate_bits};
 use std::{array::from_fn, iter::zip};
@@ -74,6 +74,12 @@ impl Bar {
         })
     }
 
+    /// The first row of the bar, which runs to the bottom of the frame.
+    #[must_use]
+    pub fn top_row(&self) -> u32 {
+        self.bar_top_y
+    }
+
     /// Draws the bar with `frame_number` on the frame. Changes `binary` in place.
     ///
     /// Numbers bigger than [`max_frame`] wrap around.
@@ -105,9 +111,13 @@ impl Bar {
         v[chroma_kept..].fill(NEUTRAL_CHROMA);
     }
 
-    pub(crate) fn is_visible(&self, y_plane: &[u8]) -> bool {
-        let white_reference = self.square_luma_average(y_plane, self.square_xs[0]);
-        let black_reference = self.square_luma_average(y_plane, self.square_xs[1]);
+    pub(crate) fn bar_rows<'a>(&self, y_plane: &'a [u8]) -> &'a [u8] {
+        &y_plane[(self.bar_top_y * self.width) as usize..]
+    }
+
+    pub(crate) fn is_visible(&self, bar_luma: &[u8]) -> bool {
+        let white_reference = self.square_luma_average(bar_luma, self.square_xs[0]);
+        let black_reference = self.square_luma_average(bar_luma, self.square_xs[1]);
         white_reference - black_reference >= MIN_CONTRAST
     }
 
@@ -133,13 +143,27 @@ impl Bar {
     pub fn decode(&self, binary: &[u8]) -> Result<u32, DecodingError> {
         self.check_frame_size(binary);
         let y_size = (self.width * self.height) as usize;
-        let y_plane = &binary[..y_size];
+        self.decode_bar_rows(self.bar_rows(&binary[..y_size]))
+    }
 
-        if !self.is_visible(y_plane) {
+    /// Reads the frame number from the luma of the bar, the rows from [`Bar::top_row`] down.
+    ///
+    /// # Errors
+    /// Fails when the markers are missing or the parity bit does not match.
+    ///
+    /// # Panics
+    /// When `bar_luma` is not the bar of a frame of this bar's size.
+    pub fn decode_bar_rows(&self, bar_luma: &[u8]) -> Result<u32, DecodingError> {
+        let bar_size = (self.width * (self.height - self.bar_top_y)) as usize;
+        assert_eq!(bar_luma.len(), bar_size, "not the bar of this frame");
+
+        if !self.is_visible(bar_luma) {
             return Err(DecodingError::MarkersNotFound);
         }
 
-        let square_luma_averages = self.square_xs.map(|x| self.square_luma_average(y_plane, x));
+        let square_luma_averages = self
+            .square_xs
+            .map(|x| self.square_luma_average(bar_luma, x));
         let threshold = f32::midpoint(square_luma_averages[0], square_luma_averages[1]);
         let bits: BitVec<u8, Msb0> = square_luma_averages
             .iter()
@@ -168,16 +192,16 @@ impl Bar {
         row
     }
 
-    fn square_luma_average(&self, y_plane: &[u8], x: u32) -> f32 {
+    fn square_luma_average(&self, bar_luma: &[u8], x: u32) -> f32 {
         let margin = self.square_size / 4;
         let x0 = x + margin;
-        let y0 = self.square_top_y + margin;
+        let y0 = self.square_top_y - self.bar_top_y + margin;
         let side = self.square_size - 2 * margin;
 
         (y0..y0 + side)
             .map(|row| {
                 let start = row * self.width + x0;
-                let sum: u32 = y_plane[start as usize..(start + side) as usize]
+                let sum: u32 = bar_luma[start as usize..(start + side) as usize]
                     .iter()
                     .map(|x| u32::from(*x))
                     .sum();
@@ -209,6 +233,17 @@ mod tests {
         }
 
         assert!(bar.decode(&vec![128; frame_size]).is_err());
+    }
+
+    #[test]
+    fn decodes_the_bar_rows_of_an_encoded_frame() {
+        let (width, height) = (640, 360);
+        let bar = Bar::new(width, height).unwrap();
+        let mut frame = vec![128; (width * height * 3 / 2) as usize];
+        bar.encode(&mut frame, 12_345);
+
+        let bar_luma = &frame[(bar.top_row() * width) as usize..(width * height) as usize];
+        assert_eq!(bar.decode_bar_rows(bar_luma), Ok(12_345));
     }
 
     #[test]

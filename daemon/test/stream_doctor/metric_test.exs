@@ -9,7 +9,7 @@ defmodule StreamDoctor.MetricTest do
     Enum.reduce(events, module.new(opts), &module.record/2)
   end
 
-  describe "Desync" do
+  describe "StreamDesync" do
     # Viewer-side events of a stream whose timestamps start at 1400 ms.
     # Frame i has pts 1400 ms + i / fps. Audio symbol m has pts
     # 1400 + m * symbol_ms + shift_ms (the audio content shifted against the
@@ -43,7 +43,7 @@ defmodule StreamDoctor.MetricTest do
       end)
     end
 
-    defp desync(events), do: Metric.Desync.report(run(Metric.Desync, [], events))
+    defp desync(events), do: Metric.StreamDesync.report(run(Metric.StreamDesync, [], events))
     defp ahead(events), do: desync(events).audio_ahead_ms.median
 
     test "in-sync tracks report 0 desync (crossing the audio wrap point)" do
@@ -518,6 +518,51 @@ defmodule StreamDoctor.MetricTest do
       assert_raise RuntimeError, ~r/viewer is created/, fn ->
         ttff([watching(1_500), missed()])
       end
+    end
+  end
+
+  describe "PlayerLatency" do
+    defp player_latency(events) do
+      Metric.PlayerLatency.report(run(Metric.PlayerLatency, [], events))
+    end
+
+    test "a frame is measured from when it was sent to when the player showed it" do
+      events = [{:video_frame_sent, 1, 1000}, {:player_marker_played, :video, 1, 0, 2717}]
+
+      assert %{status: :measured, latency_ms: %{median: 1717, recent: [1717]}} =
+               player_latency(events)
+    end
+
+    test "a sent frame the player has not shown yields no sample" do
+      assert player_latency([{:video_frame_sent, 1, 1000}]) ==
+               %{status: :waiting, latency_ms: nil}
+    end
+
+    test "a frame shown again is measured only the first time" do
+      events = [
+        {:video_frame_sent, 1, 1000},
+        {:player_marker_played, :video, 1, 0, 2717},
+        {:player_marker_played, :video, 1, 0, 2750}
+      ]
+
+      assert %{latency_ms: %{recent: [1717]}} = player_latency(events)
+    end
+  end
+
+  describe "PlayerDesync" do
+    test "audio played 40 ms late is 40 ms behind, joining mid-stream past the symbol wrap" do
+      events =
+        Enum.flat_map(0..99, fn i ->
+          [
+            {:player_marker_played, :video, 5000 + i, (5000 + i) * 1000 / 30, nil},
+            {:player_marker_played, :audio,
+             rem(1852 + i, StreamDoctor.Probe.Audio.Tone.max_symbol()), (1852 + i) * 90 + 40.4,
+             nil}
+          ]
+        end)
+
+      report = Metric.PlayerDesync.report(run(Metric.PlayerDesync, [], events))
+      assert %{status: :measured, audio_ahead_ms: %{median: -40}} = report
     end
   end
 

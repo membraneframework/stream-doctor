@@ -18,14 +18,14 @@ test(`audio stays within ${MAX_DESYNC_MS} ms of video`, async () => {
 
   for (let i = 0; i < SECONDS; i++) {
     await sleep(1000);
-    const latest = (await viewer.metrics()).desync?.audio_ahead_ms?.recent.at(
+    const latest = (await viewer.metrics()).stream_desync?.audio_ahead_ms?.recent.at(
       -1,
     );
     console.log(`Audio ahead of video: ${latest ?? "?"} ms`);
   }
 
   await streamer.stop();
-  const { desync } = await viewer.stop();
+  const { stream_desync: desync } = await viewer.stop();
   assert.equal(desync?.status, "measured");
   assert.ok(
     Math.abs(desync.audio_ahead_ms!.median) < MAX_DESYNC_MS,
