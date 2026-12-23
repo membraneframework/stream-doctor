@@ -26,7 +26,7 @@ export type Status =
   "streaming" | "receiving" | "waiting_for_playlist" | "ended" | "failed" | "stopped";
 
 /**
- * H.264 profiles the generator encodes to; the generator emits 8-bit I420, so 10-bit and 4:2:2 are out.
+ * H.264 profile of the video in a synthetic input.
  * @category Streamer input
  */
 export type VideoProfile = "baseline" | "main" | "high";
@@ -54,7 +54,7 @@ export type Preset =
 export type Tune = "film" | "animation" | "grain" | "stillimage" | "fastdecode" | "zerolatency";
 
 /**
- * AAC profiles the generator encodes to.
+ * AAC profile of the audio in a synthetic input.
  * @category Streamer input
  */
 export type AudioProfile = "mpeg4_lc" | "mpeg2_lc";
@@ -372,7 +372,7 @@ export interface Resolution {
 }
 
 /**
- * One variant of an HLS stream, as declared by the packager.
+ * One variant of an HLS stream, as its playlists declare it.
  * @category Status
  */
 export interface Variant {
