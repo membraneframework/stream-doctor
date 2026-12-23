@@ -89,7 +89,7 @@ defmodule StreamDoctor.Probe.ToneTest do
     assert {:ok, 42} == Tone.decode(tone, noisy_window)
   end
 
-  test "offset_samples tells where the symbol starts", %{tone: tone} do
+  test "offset tells where the symbol starts", %{tone: tone} do
     symbol_bytes = Tone.symbol_bytes(tone)
 
     stream =
@@ -99,7 +99,7 @@ defmodule StreamDoctor.Probe.ToneTest do
 
     late_window = binary_part(stream, symbol_bytes + 200, symbol_bytes)
 
-    assert_in_delta Tone.offset_samples(tone, late_window, 42), -100, 1
-    assert Tone.offset_samples(tone, late_window, 45) == :unknown
+    assert_in_delta Tone.offset(tone, late_window, 42), -200, 2
+    assert Tone.offset(tone, late_window, 45) == :unknown
   end
 end

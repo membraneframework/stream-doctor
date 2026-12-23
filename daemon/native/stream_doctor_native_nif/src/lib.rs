@@ -124,9 +124,9 @@ fn tone_decode(tone: &ToneResource, payload: Binary) -> Result<u32, Atom> {
 }
 
 #[rustler::nif(schedule = "DirtyCpu")]
-fn tone_offset_samples(tone: &ToneResource, payload: Binary, symbol_number: u32) -> Option<i32> {
+fn tone_offset(tone: &ToneResource, payload: Binary, symbol_number: u32) -> Option<i32> {
     tone.0
-        .offset_samples(tone::S16le(payload.as_slice()), symbol_number)
+        .offset(tone::S16le(payload.as_slice()), symbol_number)
 }
 
 #[rustler::nif(name = "video_black?", schedule = "DirtyCpu")]

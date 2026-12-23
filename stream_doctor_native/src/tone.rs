@@ -249,11 +249,11 @@ impl Tone {
         Ok(symbol_number as u32)
     }
 
-    /// Tells how many samples after the start of `window` the symbol `symbol_number` really
+    /// Tells how many bytes after the start of `window` the symbol `symbol_number` really
     /// starts, negative when it starts before the window. `None` means that the ramp is not
     /// within half a symbol of where that symbol number puts it.
     #[must_use]
-    pub fn offset_samples(&self, window: S16le, symbol_number: u32) -> Option<i32> {
+    pub fn offset(&self, window: S16le, symbol_number: u32) -> Option<i32> {
         self.check_window_size(window.len());
         let inner = inner(window);
         let sample_rate = f64::from(self.sample_rate);
@@ -308,7 +308,8 @@ impl Tone {
                 high = upper;
             }
         }
-        Some(((expected - f64::midpoint(low, high)) / ramp_rate * sample_rate).round() as i32)
+        let samples = ((expected - f64::midpoint(low, high)) / ramp_rate * sample_rate).round();
+        Some(samples as i32 * BYTES_PER_SAMPLE as i32)
     }
 
     /// How fast the ramp climbs, in Hz per second.
@@ -456,10 +457,11 @@ mod tests {
         for late in [-300i32, 0, 7, 300] {
             let start = (symbol_bytes as i32 - late * 2) as usize;
             let window = S16le(&samples[start..start + symbol_bytes]);
-            let offset = tone.offset_samples(window, 41).unwrap();
+            let offset = tone.offset(window, 41).unwrap();
             assert!(
-                (offset - late).abs() <= 1,
-                "found {offset}, expected {late}"
+                (offset - late * 2).abs() <= 2,
+                "found {offset}, expected {}",
+                late * 2
             );
         }
     }
@@ -468,7 +470,7 @@ mod tests {
     fn offset_is_unknown_for_another_symbol() {
         let tone = Tone::new(48_000);
         let samples = symbols(&tone, iter::once(41));
-        assert_eq!(tone.offset_samples(S16le(&samples), 44), None);
+        assert_eq!(tone.offset(S16le(&samples), 44), None);
     }
 
     #[test]

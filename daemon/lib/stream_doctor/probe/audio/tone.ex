@@ -40,11 +40,11 @@ defmodule StreamDoctor.Probe.Audio.Tone do
   defdelegate decode(tone, window), to: Native, as: :tone_decode
 
   @doc """
-  Tells how many samples after the start of `window` the symbol really starts, or `:unknown` when
+  Tells how many bytes after the start of `window` the symbol really starts, or `:unknown` when
   the window does not say.
   """
-  @spec offset_samples(t(), binary(), non_neg_integer()) :: integer() | :unknown
-  def offset_samples(tone, window, symbol_number) do
-    Native.tone_offset_samples(tone, window, symbol_number) || :unknown
+  @spec offset(t(), binary(), non_neg_integer()) :: integer() | :unknown
+  def offset(tone, window, symbol_number) do
+    Native.tone_offset(tone, window, symbol_number) || :unknown
   end
 end
