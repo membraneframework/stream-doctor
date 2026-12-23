@@ -547,7 +547,7 @@ class Session {
 
   /**
    * Starts a viewer collecting metrics from the HLS playlist at `hlsUrl`.
-   * @param hlsUrl - URL of the multivariant or media playlist, which may not exist yet.
+   * @param hlsUrl - URL of the multivariant or media playlist. It does not have to be reachable yet: the daemon keeps requesting it for 2 minutes, and the viewer fails if no segment is listed by then.
    * @param options
    * @param options.externalStreamer - Set when the stream is not published by this session, so `time_to_first_frame` and `availability_latency` are not measured.
    */
