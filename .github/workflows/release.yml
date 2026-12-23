@@ -2,8 +2,8 @@ name: Release
 
 # Builds the daemon on every supported platform and, for a `v*` tag matching
 # package.json, publishes @stream-doctor/<platform> for each of them followed
-# by the stream-doctor wrapper. A stable tag also publishes the API docs to
-# GitHub Pages. A manual run only builds.
+# by the stream-doctor wrapper and the API docs on GitHub Pages. A manual run
+# only builds.
 
 on:
   push:
@@ -187,7 +187,7 @@ jobs:
 
   docs:
     needs: publish
-    if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     defaults:
       run:
