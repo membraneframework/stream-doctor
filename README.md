@@ -1,9 +1,9 @@
 # stream-doctor
 
 **Playwright for your streaming infrastructure.** stream-doctor publishes a
-marked stream into your infra, watches what comes out and reports metrics you can
-assert on. Regressions in sync, latency or frame delivery then fail in CI
-instead of waiting for a manual check before a release.
+marked stream into your infrastructure, watches what comes out and reports
+metrics you can assert on. Regressions in sync, latency or frame delivery then
+fail in CI instead of waiting for a manual check before a release.
 
 [![npm](https://img.shields.io/npm/v/stream-doctor.svg)](https://www.npmjs.com/package/stream-doctor)
 [![CI](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/membraneframework/stream-doctor/actions/workflows/ci.yml)
@@ -33,7 +33,7 @@ expect(metrics.time_to_first_frame.value_ms).toBeLessThan(5000);
 Today it takes RTMP or RTMPS in and HLS out, with H.264 video and AAC audio.
 What is planned is in the
 [Backlog milestone](https://github.com/membraneframework/stream-doctor/milestone/2).
-Tell us how you test your infra today in
+Tell us how you test your infrastructure today in
 [discussion #16](https://github.com/membraneframework/stream-doctor/discussions/16).
 
 ## What it measures
@@ -158,7 +158,7 @@ Each `events` list keeps the 10 newest. An audio frame is one 90 ms marker.
 ```mermaid
 block-beta
   columns 7
-  S["Streamer"] space:2 P["Your infra"] space:2 V["Viewers"]
+  S["Streamer"] space:2 P["Your infrastructure"] space:2 V["Viewers"]
   space:7
   space:3 M(["Metrics"]) space:3
   S -- "marked audio and video" --> P
@@ -169,15 +169,15 @@ block-beta
 
 The stream carries markers in both audio and video that identify each moment
 of the source. Because a viewer can recover the original position from what
-it receives, it can measure exactly what the infra did to the stream.
+it receives, it can measure exactly what the infrastructure did to the stream.
 Built on the [Membrane Framework](https://membrane.stream).
 
 What is supported today:
 
 | | |
 | --- | --- |
-| Into your infra | RTMP and RTMPS, or a marked MP4 file for platforms that only take a file |
-| Out of your infra | HLS with MPEG-TS or CMAF segments, read by the daemon or played in a real browser through Playwright |
+| Into your infrastructure | RTMP and RTMPS, or a marked MP4 file for platforms that only take a file |
+| Out of your infrastructure | HLS with MPEG-TS or CMAF segments, read by the daemon or played in a real browser through Playwright |
 | Codecs | H.264 video and AAC audio |
 
 ## Installation
@@ -217,8 +217,8 @@ with `session({ binary })`.
 ## Getting started
 
 A session groups one streamer and any number of viewers. The streamer sends
-marked media into your infra and each viewer collects metrics from an HLS
-URL:
+marked media into your infrastructure and each viewer collects metrics from an
+HLS URL:
 
 ```ts
 import * as stream_doc from "stream-doctor";
@@ -274,7 +274,7 @@ Chrome and Playwright (`npm i playwright`).
 ## Running in CI
 
 The daemon binary arrives with the npm package, so a job only has to bring
-your infra up and run the tests:
+your infrastructure up and run the tests:
 
 ```yaml
 jobs:
