@@ -45,10 +45,15 @@ defmodule StreamDoctor.Streamer.Pipeline do
   end
 
   @impl true
+  def handle_child_notification({:new_tracks, tracks}, :demuxer, _ctx, %{path: nil} = state) do
+    tracks |> Input.File.tracks() |> stream(%{}, state)
+  end
+
+  @impl true
   def handle_child_notification({:new_tracks, tracks}, :demuxer, _ctx, state) do
-    case state.path && unwritable_tracks(tracks) do
-      reason when is_binary(reason) -> {[terminate: {:shutdown, reason}], state}
-      _writable -> tracks |> Input.File.tracks() |> stream(%{}, state)
+    case unwritable_tracks(tracks) do
+      nil -> tracks |> Input.File.tracks() |> stream(%{}, state)
+      reason -> {[terminate: {:shutdown, reason}], state}
     end
   end
 
