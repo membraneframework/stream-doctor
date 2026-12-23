@@ -4,7 +4,7 @@ defmodule StreamDoctor.MixProject do
   def project do
     [
       app: :stream_doctor,
-      version: "0.2.0-alpha.2",
+      version: "0.2.0-alpha.3",
       elixir: "~> 1.19",
       start_permanent: Mix.env() == :prod,
       deps: deps(),
